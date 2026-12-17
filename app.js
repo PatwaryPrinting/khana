@@ -1,0 +1,489 @@
+{
+// ================= basics =================
+const CFG=window.KHANA_CONFIG||{url:'',key:''};
+const BN='০১২৩৪৫৬৭৮৯';
+const bn=n=>String(n??'').replace(/\d/g,d=>BN[d]);
+const en=s=>String(s??'').replace(/[০-৯]/g,d=>BN.indexOf(d));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const uuid=()=>crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
+const num=s=>{const v=parseFloat(en(s).replace(/,/g,''));return isNaN(v)?'':v};
+const dayKey=t=>{const d=new Date(t);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
+const todayKey=()=>dayKey(Date.now());
+const hm=t=>{const d=new Date(t);return bn(d.getHours()+':'+String(d.getMinutes()).padStart(2,'0'))};
+const when=t=>{if(!t)return '—';const d=new Date(t);return dayKey(d)===todayKey()?'আজ '+hm(d):bn(d.getDate()+'/'+(d.getMonth()+1))+' '+hm(d)};
+const ago=t=>{if(!t)return 'কখনো না';const m=Math.round((Date.now()-new Date(t))/60000);return m<1?'এইমাত্র':m<60?bn(m)+' মিনিট আগে':m<1440?bn(Math.round(m/60))+' ঘণ্টা আগে':bn(Math.round(m/1440))+' দিন আগে'};
+const money=v=>v===''||v==null?'':bn(Number(v).toLocaleString('en-IN'));
+const hnum=h=>parseInt(en(h))||0;
+const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+const DISTRICTS=['ঢাকা','গাজীপুর','নারায়ণগঞ্জ','নরসিংদী','মানিকগঞ্জ','মুন্সীগঞ্জ','টাঙ্গাইল','কিশোরগঞ্জ','ফরিদপুর','মাদারীপুর','শরীয়তপুর','রাজবাড়ী','গোপালগঞ্জ','চট্টগ্রাম','কক্সবাজার','কুমিল্লা','ব্রাহ্মণবাড়িয়া','চাঁদপুর','নোয়াখালী','ফেনী','লক্ষ্মীপুর','রাঙ্গামাটি','খাগড়াছড়ি','বান্দরবান','রাজশাহী','নাটোর','নওগাঁ','চাঁপাইনবাবগঞ্জ','পাবনা','সিরাজগঞ্জ','বগুড়া','জয়পুরহাট','খুলনা','যশোর','সাতক্ষীরা','বাগেরহাট','নড়াইল','মাগুরা','ঝিনাইদহ','কুষ্টিয়া','চুয়াডাঙ্গা','মেহেরপুর','বরিশাল','পটুয়াখালী','ভোলা','পিরোজপুর','বরগুনা','ঝালকাঠি','সিলেট','মৌলভীবাজার','হবিগঞ্জ','সুনামগঞ্জ','রংপুর','দিনাজপুর','ঠাকুরগাঁও','পঞ্চগড়','নীলফামারী','লালমনিরহাট','কুড়িগ্রাম','গাইবান্ধা','ময়মনসিংহ','জামালপুর','শেরপুর','নেত্রকোণা'];
+const FIELDS=[
+ {k:'holding',l:'হোল্ডিং নং',fixed:1},{k:'village',l:'গ্রাম/মহল্লা',fixed:1},{k:'owner',l:'মালিকের নাম (খানা প্রধান)',fixed:1},
+ {k:'guardian',l:'পিতা/স্বামীর নাম'},{k:'mother',l:'মাতার নাম'},{k:'mobile',l:'মোবাইল নম্বর'},{k:'nid',l:'জাতীয় পরিচয়পত্র নং'},
+ {k:'house',l:'বাড়ির প্রকৃতি',pin:1},{k:'latrine',l:'ল্যাট্রিন',pin:1},{k:'tubewell',l:'টিউবওয়েল',pin:1},{k:'members',l:'পরিবারের সদস্য সংখ্যা'},
+ {k:'land',l:'জমির পরিমাণ'},{k:'poverty',l:'দরিদ্র সীমা',pin:1},{k:'occupation',l:'পেশা',pin:1},{k:'property',l:'সম্পদের বিবরণ',pin:1},
+ {k:'value',l:'গৃহের বাৎসরিক আনুমানিক মূল্য (টাকা)',pin:1},{k:'tax',l:'বাৎসরিক ধার্যকৃত কর (টাকা)',pin:1},{k:'prevHolding',l:'পূর্বের হোল্ডিং নং'},
+ {k:'arrears',l:'বকেয়া (টাকা)'},{k:'fee',l:'কার্ড ফি ও রশিদ',pin:1},{k:'photo',l:'খানা প্রধানের ছবি'},{k:'remarks',l:'মন্তব্য'}];
+const DEF_ON=['holding','village','owner','guardian','mother','mobile','house','latrine','tubewell','members','land','poverty','occupation','value','tax','remarks'];
+const DEF_REQ=['holding','village','owner'];
+const DEF_OPTS={house:['পাকা','আধা-পাকা','টিনশেড','চৌ-চালা','দোচালা','কাঁচা'],poverty:['উচ্চবিত্ত','মধ্যবিত্ত','নিম্নবিত্ত','হতদরিদ্র'],occupation:['কৃষি','ব্যবসা','সরকারি চাকরি','বেসরকারি চাকরি','দিনমজুর','শ্রমিক','প্রবাসী','গৃহিণী','অবসর','অন্যান্য']};
+const XCOLS=[['serial','ক্রমিক নং'],['holding','হোল্ডিং নং'],['owner','মালিকের নাম'],['guardian','পিতা/স্বামীর নাম'],['mother','মাতার নাম'],['mobile','মোবাইল নম্বর'],['nid','জাতীয় পরিচয়পত্র নং'],['village','গ্রাম'],['ward','ওয়ার্ড নং'],['house','বাড়ির প্রকৃতি'],['latrine','ল্যাট্রিন'],['tubewell','টিউবওয়েল'],['male','পুরুষ'],['female','মহিলা'],['total','মোট সদস্য'],['land','জমির পরিমাণ'],['poverty','দরিদ্র সীমা'],['occupation','পেশা'],['property','সম্পদের বিবরণ'],['value','বাৎসরিক মূল্যায়ন'],['tax','বাৎসরিক কর'],['prevHolding','পূর্বের হোল্ডিং'],['arrears','বকেয়া'],['feeAmt','কার্ড ফি'],['receipt','রশিদ নং'],['worker','মাঠকর্মী'],['date','তারিখ'],['remarks','মন্তব্য']];
+const DEF_XCOLS=['serial','holding','owner','guardian','mother','mobile','village','house','latrine','tubewell','male','female','total','land','poverty','occupation','value','tax','remarks'];
+const SPERMS=[['view','খানার তালিকা দেখা'],['edit','খানার তথ্য সংশোধন'],['delete','খানার তথ্য মুছে ফেলা'],['excel','এক্সেল ডাউনলোড'],['word','ওয়ার্ড ডাউনলোড'],['workers','মাঠকর্মী যোগ/বন্ধ'],['chart','অগ্রগতি ড্যাশবোর্ড'],['settings','ইউনিয়নের ফর্ম সেটিং']];
+const WPERMS=[['editOwn','নিজের এন্ট্রি সংশোধন (পাঠানোর পরেও)'],['deleteOwn','নিজের এন্ট্রি মুছে ফেলা'],['wardList','পুরো ওয়ার্ডের তালিকা দেখা']];
+const ROLE={admin:'অ্যাডমিন',supervisor:'সুপারভাইজার',worker:'মাঠকর্মী'};
+function newConfig(){return{fields:Object.fromEntries(FIELDS.map(f=>[f.k,{on:DEF_ON.includes(f.k),req:DEF_REQ.includes(f.k),label:''}])),opts:JSON.parse(JSON.stringify(DEF_OPTS)),landUnits:['শতাংশ','কাঠা','বিঘা','একর'],fees:[100,200,300,500],receipt:true,custom:[],villages:{},
+ export:{cols:DEF_XCOLS.slice(),fy:{on:true,start:2026,n:5},split:'ward',font:'unicode',bnDigits:true,title1:'আদর্শ কর তফসিল ২০১৩ অনুযায়ী ইউনিয়ন পরিষদ খানার তথ্যের তালিকা',sign:true}}}
+function cfgOf(u){const c=Object.assign(newConfig(),u&&u.config||{});FIELDS.forEach(f=>{if(!c.fields[f.k])c.fields[f.k]={on:false,req:false,label:''}});c.export=Object.assign(newConfig().export,c.export||{});c.villages=c.villages||{};c.custom=c.custom||[];return c}
+
+// ================= API =================
+async function rpc(fn,args){let r;
+ try{r=await fetch(CFG.url.replace(/\/$/,'')+'/rest/v1/rpc/'+fn,{method:'POST',headers:{'Content-Type':'application/json',apikey:CFG.key,Authorization:'Bearer '+CFG.key},body:JSON.stringify(args)})}
+ catch(e){const x=new Error('NET');x.net=1;throw x}
+ const t=await r.text();let j;try{j=JSON.parse(t)}catch(e){j=t}
+ if(!r.ok){const x=new Error((j&&j.message)||('HTTP '+r.status));x.code=(j&&j.message)||'';throw x}return j}
+const ERR={BADLOGIN:'আইডি বা পাসওয়ার্ড ভুল',INACTIVE:'এই অ্যাকাউন্ট বন্ধ করা হয়েছে',AUTH:'আবার লগইন করুন',PERM:'এই কাজের অনুমতি নেই',LOGIN_TAKEN:'এই ইউজার আইডি আগেই আছে, অন্যটা দিন',MISSING:'নাম, আইডি আর পাসওয়ার্ড লাগবে',BADOLD:'পুরনো পাসওয়ার্ড ভুল',SHORTPW:'নতুন পাসওয়ার্ড অন্তত ৪ অক্ষরের দিন',SCOPE:'এই ইউনিয়নের অনুমতি নেই',NET:'নেট নেই। নেট চালু করে আবার চেষ্টা করুন।'};
+const errText=e=>ERR[e.code]||ERR[e.message]||e.message;
+
+// ================= local DB (IndexedDB) =================
+let idb=null;
+function idbOpen(){return new Promise(res=>{try{const r=indexedDB.open('khana',1);r.onupgradeneeded=()=>{const d=r.result;['entries','outbox'].forEach(s=>d.objectStoreNames.contains(s)||d.createObjectStore(s,{keyPath:'id'}));d.objectStoreNames.contains('kv')||d.createObjectStore('kv')};r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}})}
+const tx=(s,m)=>idb.transaction(s,m).objectStore(s);
+const idbAll=s=>new Promise(r=>{if(!idb)return r([]);const q=tx(s,'readonly').getAll();q.onsuccess=()=>r(q.result||[]);q.onerror=()=>r([])});
+const idbPut=(s,v)=>new Promise(r=>{if(!idb)return r();const t=idb.transaction(s,'readwrite');(Array.isArray(v)?v:[v]).forEach(x=>t.objectStore(s).put(x));t.oncomplete=r;t.onerror=r});
+const idbDel=(s,ids)=>new Promise(r=>{if(!idb)return r();const t=idb.transaction(s,'readwrite');ids.forEach(i=>t.objectStore(s).delete(i));t.oncomplete=r;t.onerror=r});
+const idbClear=s=>new Promise(r=>{if(!idb)return r();const t=idb.transaction(s,'readwrite');t.objectStore(s).clear();t.oncomplete=r;t.onerror=r});
+
+// ================= state =================
+let SES=ls.get('kh_session');          // {token, me}
+let BOOT=null;                         // {me, clients, unions, users}
+const ENT=new Map(), OUT=new Map();    // server rows, unsent rows
+const S={view:'home',tab:'',online:navigator.onLine!==false,syncing:false,lastSync:0,rev:0,editId:null,ward:null,wtab:'mine',wq:'',
+ filter:{client:'',union:'',ward:'',village:'',worker:'',q:''},page:0,client:null,unionEdit:null,xu:'',dupOK:'',flash:null,dirty:false,userQ:'',userRole:''};
+const me=()=>BOOT&&BOOT.me||SES&&SES.me;
+const can=p=>{const m=me();return !!m&&(m.role==='admin'||!!(m.perms||{})[p])};
+const U=id=>BOOT&&BOOT.unions.find(x=>x.id===id);
+const CL=id=>BOOT&&BOOT.clients.find(x=>x.id===id);
+const US=id=>BOOT&&BOOT.users.find(x=>x.id===id);
+const flat=r=>Object.assign({},r.data||{},{id:r.id,union:r.union_id,ward:r.ward,holding:r.holding,village:r.village,owner:r.owner,by:r.created_by,at:Date.parse(r.created_at),upd:Date.parse(r.updated_at||r.created_at),pending:!!r._out,err:r._err||''});
+function allEntries(){const m=new Map();ENT.forEach((r,id)=>{if(!r.deleted)m.set(id,r)});OUT.forEach((r,id)=>m.set(id,Object.assign({},r,{_out:1})));return [...m.values()].map(flat)}
+const pendingCount=()=>[...OUT.values()].filter(r=>!r._err).length;
+const refusedCount=()=>[...OUT.values()].filter(r=>r._err).length;
+
+// ================= sync =================
+let syncTimer=null,bootTick=0;
+async function loadLocal(){idb=idb||await idbOpen();ENT.clear();OUT.clear();const m=me();if(!m)return;
+ const key=ls.get('kh_cache_owner');if(key&&key!==m.id){await idbClear('entries');ls.set('kh_rev',0)}
+ ls.set('kh_cache_owner',m.id);(await idbAll('entries')).forEach(r=>ENT.set(r.id,r));(await idbAll('outbox')).filter(r=>r._owner===m.id).forEach(r=>OUT.set(r.id,r));
+ S.rev=ls.get('kh_rev')||0;BOOT=ls.get('kh_boot_'+m.id)||null}
+async function sync(force){if(!SES||S.syncing)return;S.syncing=true;renderTop();let changed=false;
+ try{
+  if(force||!BOOT||bootTick++%4===0){const b=await rpc('bootstrap',{p_token:SES.token});BOOT=b;SES.me=b.me;ls.set('kh_session',SES);ls.set('kh_boot_'+b.me.id,b);changed=true}
+  if(OUT.size){const rows=[...OUT.values()];for(let i=0;i<rows.length;i+=40){const part=rows.slice(i,i+40).map(r=>({id:r.id,union_id:r.union_id,ward:r.ward,holding:r.holding,village:r.village,owner:r.owner,data:r.data,created_at:r.created_at}));
+   const res=await rpc('entries_push',{p_token:SES.token,p_rows:part});const ok=res.ok||[];
+   ok.forEach(id=>OUT.delete(id));await idbDel('outbox',ok);
+   for(const b of res.rejected||[]){const r=OUT.get(b.id);if(r){r._err=b.why;await idbPut('outbox',r)}}
+   if(ok.length){toast(bn(ok.length)+'টা এন্ট্রি অফিসে পৌঁছেছে','good')}changed=true}}
+  for(let k=0;k<50;k++){const res=await rpc('entries_since',{p_token:SES.token,p_rev:S.rev});const rows=res.rows||[];if(!rows.length)break;
+   rows.forEach(r=>{ENT.set(r.id,r);S.rev=Math.max(S.rev,r.rev)});await idbPut('entries',rows);ls.set('kh_rev',S.rev);changed=true;if(rows.length<1500)break}
+  S.online=true;S.lastSync=Date.now();S.err='';
+ }catch(e){if(e.net)S.online=false;else if(e.code==='AUTH'){SES=null;ls.set('kh_session',null);toast('সেশন শেষ, আবার লগইন করুন','bad');changed=true}else S.err=errText(e)}
+ S.syncing=false;renderTop();if(changed)softRender()}
+function schedule(){clearInterval(syncTimer);syncTimer=setInterval(()=>{if(document.visibilityState!=='hidden')sync()},me()&&me().role==='worker'?20000:10000)}
+addEventListener('online',()=>{S.online=true;sync()});addEventListener('offline',()=>{S.online=false;renderTop()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sync()});
+
+// ================= UI basics =================
+let tt;function toast(m,k){const t=$('#toast');t.textContent=m;t.className='show '+(k||'');clearTimeout(tt);tt=setTimeout(()=>t.className='',2800)}
+function modal(h){$('#modal').innerHTML='<div class="mbg" data-act="closeModal"></div><div class="mbox" role="dialog" aria-modal="true">'+h+'</div>';$('#modal').classList.add('open');document.body.style.overflow='hidden'}
+function closeModal(){$('#modal').classList.remove('open');$('#modal').innerHTML='';document.body.style.overflow='';if(S.dirty)softRender()}
+let askCb=null;function ask(msg,ok,cb,sub){askCb=cb;modal(`<h3>${esc(msg)}</h3>${sub?`<p class="muted">${esc(sub)}</p>`:''}<div class="row end"><button class="btn ghost" data-act="closeModal">না</button><button class="btn red" data-act="askYes">${esc(ok)}</button></div>`)}
+function softRender(){const a=document.activeElement;const typing=a&&a.closest&&a.closest('#app')&&/INPUT|TEXTAREA|SELECT/.test(a.tagName);
+ if(S.view==='entry'||typing||$('#modal').classList.contains('open')){S.dirty=true;if(S.view==='entry')renderMini();return}render()}
+
+function renderTop(){const t=$('#top');const m=SES&&me();
+ if(!m){t.innerHTML='<div class="brand"><span class="logo">খ</span><b>খানা তথ্য সংগ্রহ</b></div>';return}
+ const p=pendingCount();const st=S.syncing?['run','হালনাগাদ হচ্ছে…']:!S.online?['off',p?bn(p)+'টা ফোনে জমা':'নেট নেই']:p?['wait',bn(p)+'টা পাঠানো বাকি']:['ok',m.role==='worker'?'সব পাঠানো হয়েছে':'লাইভ'];
+ t.innerHTML=`<div class="brand"><span class="logo">খ</span><span><b>খানা তথ্য সংগ্রহ</b><small>${esc(m.name)} · ${ROLE[m.role]}</small></span></div>
+ <div class="tops"><button class="sync ${st[0]}" data-act="syncNow" title="এখনই হালনাগাদ">${st[1]}<small>${S.online?(S.lastSync?'হালনাগাদ '+hm(S.lastSync):'সংযোগ হচ্ছে'):'নেট এলে নিজেই যাবে'}</small></button><button class="btn small ghost inv" data-act="menu" aria-label="মেনু">মেনু</button></div>`}
+
+// ================= login =================
+function loginView(){if(!CFG.url)return `<section class="login"><div class="lcard"><h1>খানা তথ্য সংগ্রহ</h1><p>অ্যাপের সার্ভার এখনো যুক্ত করা হয়নি।</p></div></section>`;
+ const old=ls.get('kh_last_login')||'';
+ return `<section class="login"><div class="lcard"><span class="logo big">খ</span><h1>খানা তথ্য সংগ্রহ</h1><p class="muted">আদর্শ কর তফসিল ২০১৩ অনুযায়ী ইউনিয়ন পরিষদের খানার তথ্য</p>
+ <form id="loginForm"><label>ইউজার আইডি<input id="lg_uid" autocomplete="username" autocapitalize="off" spellcheck="false" value="${esc(old)}" required></label>
+ <label>পাসওয়ার্ড<span class="pw"><input id="lg_pw" type="password" autocomplete="current-password" required><button type="button" class="eye" data-act="eye" data-for="lg_pw">দেখুন</button></span></label>
+ <p class="err" id="lg_err"></p><button class="btn big wide" type="submit" id="lg_btn">প্রবেশ করুন</button></form>
+ <p class="muted small center">পাসওয়ার্ড ভুলে গেলে আপনার সুপারভাইজার বা অ্যাডমিনকে বলুন।</p></div></section>`}
+async function doLogin(){const id=$('#lg_uid').value.trim().toLowerCase(),pw=$('#lg_pw').value;$('#lg_err').textContent='';$('#lg_btn').disabled=true;$('#lg_btn').textContent='যাচাই হচ্ছে…';
+ try{const r=await rpc('login',{p_login:id,p_pw:pw});SES={token:r.token,me:r.me};ls.set('kh_session',SES);ls.set('kh_last_login',id);await start()}
+ catch(e){$('#lg_err').textContent=errText(e);$('#lg_pw').value='';$('#lg_btn').disabled=false;$('#lg_btn').textContent='প্রবেশ করুন'}}
+async function start(){await loadLocal();S.view='home';S.tab='';S.editId=null;S.ward=null;render();schedule();await sync(true)}
+
+// ================= worker =================
+const WU=()=>U(me().union_id);
+function myWardEntries(ward){const m=me();return allEntries().filter(e=>e.by===m.id&&e.ward===ward)}
+function lastInWard(u,ward){let best=null;allEntries().forEach(e=>{if(e.union===u&&e.ward===ward&&(!best||hnum(e.holding)>hnum(best.holding)))best=e});return best}
+function workerHome(){const m=me(),u=WU();
+ if(!u)return '<section class="pad"><h2>এখনো কোনো ইউনিয়ন দেওয়া হয়নি</h2><p class="muted">সুপারভাইজার বা অ্যাডমিন আপনাকে ইউনিয়ন আর ওয়ার্ড দিলে এখানে দেখাবে। নেট চালু রাখুন।</p></section>';
+ const wards=(m.wards||[]).slice().sort((a,b)=>a-b);if(!S.ward||!wards.includes(S.ward))S.ward=wards[0];
+ const all=allEntries().filter(e=>e.by===m.id),inW=all.filter(e=>e.ward===S.ward);
+ const td=all.filter(e=>dayKey(e.at)===todayKey()).length;const last=lastInWard(u.id,S.ward);
+ const days=Array.from({length:7},(_,i)=>{const d=new Date();d.setDate(d.getDate()-6+i);const k=dayKey(d);return [i===6?'আজ':bn(d.getDate()),all.filter(e=>dayKey(e.at)===k).length]});const mx=Math.max(1,...days.map(d=>d[1]));
+ const view=S.wtab==='ward'&&can('wardList')?'ward':S.wtab==='table'?'table':'mine';
+ let list=view==='ward'?allEntries().filter(e=>e.union===u.id&&e.ward===S.ward):inW;
+ list.sort((a,b)=>view==='mine'?b.at-a.at:hnum(a.holding)-hnum(b.holding));
+ const q=en(S.wq.trim());if(q)list=list.filter(e=>[e.owner,e.guardian,e.holding,e.village,e.mobile].some(x=>en(x||'').includes(q)));
+ return `${!m.active?'<div class="banner bad">আপনার অ্যাকাউন্ট বন্ধ করা হয়েছে। ফোনে জমা থাকা এন্ট্রিগুলো নেট পেলেই পাঠানো হবে, নতুন এন্ট্রি করা যাবে না।</div>':''}
+ <section class="whead"><div><small>${esc(u.district)} · ${esc(u.upazila)}</small><h2>${esc(u.name)}</h2></div>
+ <div class="wardchips" role="group" aria-label="ওয়ার্ড">${wards.map(w=>`<button class="${w===S.ward?'on':''}" data-act="ward" data-w="${w}">${bn(w)} নং ওয়ার্ড</button>`).join('')}</div></section>
+ <section class="wbig">${m.active?'<button class="btn huge" data-act="newEntry">+ নতুন খানা এন্ট্রি</button>':''}
+ <div class="lasth">${last?`এই ওয়ার্ডে শেষ হোল্ডিং <b>${bn(last.holding)}</b> · ${esc(last.owner)}`:'এই ওয়ার্ডে এখনো কোনো খানা নেই'}</div>
+ <div class="stats3"><div><b>${bn(td)}</b><span>আজ</span></div><div><b>${bn(inW.length)}</b><span>${bn(S.ward)} নং ওয়ার্ডে</span></div><div class="${pendingCount()?'warnbox':''}"><b>${bn(pendingCount())}</b><span>পাঠানো বাকি</span></div></div>
+ <div class="spark" aria-label="গত ৭ দিনের এন্ট্রি">${days.map(d=>`<div><i style="height:${d[1]?Math.max(8,d[1]/mx*100):0}%"></i><b>${bn(d[1])}</b><span>${d[0]}</span></div>`).join('')}</div></section>
+ <section class="wlist"><div class="tabs2"><button class="${view==='mine'?'on':''}" data-act="wtab" data-t="mine">আমার এন্ট্রি</button><button class="${view==='table'?'on':''}" data-act="wtab" data-t="table">তালিকা আকারে</button>${can('wardList')?`<button class="${view==='ward'?'on':''}" data-act="wtab" data-t="ward">পুরো ওয়ার্ড</button>`:''}</div>
+ <input class="search" id="wq" placeholder="নাম, হোল্ডিং বা মোবাইল দিয়ে খুঁজুন" value="${esc(S.wq)}">
+ ${view==='table'?paperTable(u,inW.slice().sort((a,b)=>hnum(a.holding)-hnum(b.holding))):list.length?list.slice(0,300).map(entryCard).join(''):'<p class="empty">এখনো কোনো এন্ট্রি নেই। উপরের লাল বোতাম চাপুন।</p>'}</section>`}
+function paperTable(u,rows){const c=cfgOf(u);return `<div class="scroll paper"><table><thead><tr><th>ক্রমিক</th><th>হোল্ডিং</th><th>মালিকের নাম</th><th>পিতা/স্বামী</th>${c.fields.mother.on?'<th>মাতা</th>':''}<th>মোবাইল</th><th>গ্রাম</th><th>বাড়ি</th><th>ল্যাট্রিন</th><th>টিউবওয়েল</th><th>সদস্য</th><th>পেশা</th><th>কর</th></tr></thead><tbody>
+ ${rows.map((e,i)=>`<tr class="${e.pending?'pend':''}" data-act="${canEdit(e)?'editEntry':''}" data-id="${e.id}"><td>${bn(i+1)}</td><td><b>${bn(e.holding)}</b></td><td>${esc(e.owner)}</td><td>${esc(e.guardian)}</td>${c.fields.mother.on?`<td>${esc(e.mother)}</td>`:''}<td>${bn(e.mobile)}</td><td>${esc(e.village)}</td><td>${esc(e.house)}</td><td>${esc(e.latrine)}</td><td>${esc(e.tubewell)}</td><td>${e.male!==''||e.female!==''?bn((+e.male||0)+(+e.female||0)):''}</td><td>${esc(e.occupation)}</td><td>${money(e.tax)}</td></tr>`).join('')||'<tr><td colspan="13" class="empty">কিছু নেই</td></tr>'}</tbody></table></div><p class="muted small">সারিতে চাপ দিলে সংশোধন করা যাবে।</p>`}
+function canEdit(e){const m=me();if(!m)return false;if(m.role==='admin')return true;if(m.role==='supervisor')return can('edit');return m.active&&e.by===m.id&&(e.pending||can('editOwn'))}
+function canDel(e){const m=me();if(m.role==='admin')return true;if(m.role==='supervisor')return can('delete');return e.by===m.id&&(e.pending||can('deleteOwn'))}
+function entryCard(e){return `<article class="ecard ${e.pending?'pend':''}"><div class="hno"><small>হোল্ডিং</small>${bn(e.holding)}</div><div class="einfo"><b>${esc(e.owner)}</b><span>${esc(e.guardianType||'পিতা')}: ${esc(e.guardian||'—')}</span><small>${esc(e.village)} · ${when(e.at)} · ${e.err?'<em class="bad">ফেরত এসেছে, সুপারভাইজারকে জানান</em>':e.pending?'ফোনে জমা':'পাঠানো হয়েছে'}</small></div>${canEdit(e)?`<button class="btn small ghost" data-act="editEntry" data-id="${e.id}">সংশোধন</button>`:''}</article>`}
+
+// ================= entry form =================
+const pins=()=>ls.get('kh_pins_'+me().id)||{};
+function chips(name,opts,val){return `<div class="chips">${opts.map(o=>`<label><input type="radio" name="${name}" value="${esc(o)}" ${String(o)===String(val)?'checked':''}><span>${esc(o)}</span></label>`).join('')}</div>`}
+function formUnion(){const e=S.editId&&allEntries().find(x=>x.id===S.editId);return U(e?e.union:me().role==='worker'?me().union_id:S.formUnion)}
+function formHTML(u,e,preview){const c=cfgOf(u),f=c.fields,on=k=>f[k]&&f[k].on,req=k=>f[k]&&f[k].req,m=me(),P=e||preview?{}:pins();
+ const pinBtn=k=>preview||e?'':`<label class="pin" title="পরের সব খানায় একই থাকবে"><input type="checkbox" data-pin="${k}" ${P[k]!==undefined?'checked':''}><span>সবগুলোতে একই</span></label>`;
+ const L=k=>`<span class="lt">${esc(f[k].label||FIELDS.find(x=>x.k===k).l)}${req(k)?' <i class="req">*</i>':''}</span>`;
+ const v=(k,d)=>e?(e[k]??''):(P[k]!==undefined?P[k]:(d??''));
+ const ward=e?e.ward:(m.role==='worker'?S.ward:(S.formWard||1));
+ const wards=Array.from({length:u.wards},(_,i)=>i+1).filter(w=>m.role!=='worker'||(m.wards||[]).includes(w));
+ const vill=[...new Set([...(c.villages[ward]||[]),...allEntries().filter(x=>x.union===u.id&&x.ward===ward).map(x=>x.village)].filter(Boolean))];
+ const lastV=e?e.village:(ls.get('kh_lastv_'+m.id+'_'+u.id+'_'+ward)||vill[0]||'');
+ const prev=!e&&allEntries().filter(x=>x.by===m.id).sort((a,b)=>b.at-a.at)[0];
+ const last=lastInWard(u.id,ward);const nextH=e?e.holding:String(last?hnum(last.holding)+1:1);
+ const fv=e?String(e.feeAmt??''):(P.fee!==undefined?P.fee:'');
+ let h=`<form id="${preview?'previewForm':'entryForm'}" novalidate><input type="hidden" id="f_id" value="${e?esc(e.id):''}">
+ <div class="two"><div class="fld"><span class="lt">ওয়ার্ড নং</span><select id="f_ward" aria-label="ওয়ার্ড নং">${wards.map(w=>`<option value="${w}" ${w===ward?'selected':''}>${bn(w)} নং ওয়ার্ড</option>`).join('')}</select></div>
+ <div class="fld" data-f="holding">${L('holding')}<input id="f_holding" inputmode="numeric" value="${esc(bn(nextH))}" aria-label="হোল্ডিং নং"><small class="hint" id="dupHint">${last&&!e?'আগেরটা: '+bn(last.holding)+' · '+esc(last.owner):''}</small></div></div>
+ <div class="fld" data-f="village">${L('village')}<div class="chips vchips">${vill.map(x=>`<label><input type="radio" name="f_vpick" value="${esc(x)}" ${x===lastV?'checked':''}><span>${esc(x)}</span></label>`).join('')}</div><input id="f_village" value="${esc(lastV)}" list="vlist" autocomplete="off" placeholder="অন্য গ্রাম হলে লিখুন" aria-label="গ্রাম/মহল্লা"><datalist id="vlist">${vill.map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div>
+ <div class="fld" data-f="owner">${L('owner')}<input id="f_owner" value="${esc(v('owner'))}" autocomplete="off" aria-label="মালিকের নাম"><div class="pre">${['মোঃ','মোসাঃ','শ্রী','শ্রীমতি','বেগম'].map(p=>`<button type="button" data-act="prefix" data-for="f_owner" data-p="${p}">${p}</button>`).join('')}</div></div>`;
+ if(on('guardian'))h+=`<div class="fld" data-f="guardian">${L('guardian')}<div class="gt">${chips('f_gtype',['পিতা','স্বামী'],e?e.guardianType||'পিতা':'পিতা')}</div><div class="withbtn"><input id="f_guardian" aria-label="পিতা/স্বামীর নাম" value="${esc(v('guardian'))}" autocomplete="off">${prev?`<button type="button" class="btn small ghost" data-act="ditto" data-k="guardian">আগেরটার মতো</button>`:''}</div><div class="pre">${['মোঃ','মৃত','মরহুম','শ্রী'].map(p=>`<button type="button" data-act="prefix" data-for="f_guardian" data-p="${p}">${p}</button>`).join('')}</div></div>`;
+ if(on('mother'))h+=`<div class="fld" data-f="mother">${L('mother')}<div class="withbtn"><input id="f_mother" aria-label="মাতার নাম" value="${esc(v('mother'))}" autocomplete="off">${prev?`<button type="button" class="btn small ghost" data-act="ditto" data-k="mother">আগেরটার মতো</button>`:''}</div><div class="pre">${['মোসাঃ','মৃত','মরহুমা','শ্রীমতি'].map(p=>`<button type="button" data-act="prefix" data-for="f_mother" data-p="${p}">${p}</button>`).join('')}</div></div>`;
+ if(on('mobile'))h+=`<div class="fld" data-f="mobile">${L('mobile')}<input id="f_mobile" inputmode="tel" maxlength="14" placeholder="01XXXXXXXXX" value="${esc(v('mobile'))}" aria-label="মোবাইল নম্বর"></div>`;
+ if(on('nid'))h+=`<div class="fld" data-f="nid">${L('nid')}<input id="f_nid" inputmode="numeric" value="${esc(v('nid'))}" aria-label="জাতীয় পরিচয়পত্র নং"></div>`;
+ ['house','poverty','occupation'].forEach(k=>{if(on(k))h+=`<div class="fld" data-f="${k}"><div class="lrow">${L(k)}${pinBtn(k)}</div>${chips('f_'+k,c.opts[k]||[],v(k))}</div>`});
+ if(on('latrine')||on('tubewell'))h+=`<div class="two">${['latrine','tubewell'].filter(on).map(k=>`<div class="fld" data-f="${k}"><div class="lrow">${L(k)}${pinBtn(k)}</div>${chips('f_'+k,['হ্যাঁ','না'],v(k))}</div>`).join('')}</div>`;
+ if(on('members'))h+=`<div class="fld" data-f="members">${L('members')}<div class="three"><label>পুরুষ<input id="f_male" inputmode="numeric" value="${esc(bn(v('male')))}"></label><label>মহিলা<input id="f_female" inputmode="numeric" value="${esc(bn(v('female')))}"></label><div class="tot">মোট<b id="f_total">${bn((+v('male')||0)+(+v('female')||0))}</b></div></div></div>`;
+ if(on('land'))h+=`<div class="fld" data-f="land">${L('land')}<div class="two"><input id="f_land" aria-label="জমির পরিমাণ" inputmode="decimal" value="${esc(bn(v('land')))}"><select id="f_landUnit" aria-label="জমির একক">${c.landUnits.map(x=>`<option ${v('landUnit',ls.get('kh_lu_'+m.id))===x?'selected':''}>${esc(x)}</option>`).join('')}</select></div></div>`;
+ if(on('property'))h+=`<div class="fld" data-f="property"><div class="lrow">${L('property')}${pinBtn('property')}</div><input id="f_property" value="${esc(v('property'))}" aria-label="সম্পদের বিবরণ"></div>`;
+ ['value','tax','arrears'].forEach(k=>{if(on(k))h+=`<div class="fld" data-f="${k}"><div class="lrow">${L(k)}${k!=='arrears'?pinBtn(k):''}</div><input id="f_${k}" inputmode="numeric" value="${esc(v(k)===''?'':bn(v(k)))}" aria-label="${esc(FIELDS.find(x=>x.k===k).l)}"></div>`});
+ if(on('prevHolding'))h+=`<div class="fld" data-f="prevHolding">${L('prevHolding')}<input id="f_prevHolding" value="${esc(v('prevHolding'))}" aria-label="পূর্বের হোল্ডিং"></div>`;
+ if(on('fee'))h+=`<div class="fld" data-f="fee"><div class="lrow">${L('fee')}${pinBtn('fee')}</div>${chips('f_fee',c.fees.map(x=>bn(x)).concat(['আদায় হয়নি']),fv==='0'||fv===0?'আদায় হয়নি':fv===''?'':bn(fv))}${c.receipt?`<label>রশিদ সিরিয়াল নং<input id="f_receipt" inputmode="numeric" value="${esc(e?bn(e.receipt||''):'')}"></label>`:''}</div>`;
+ c.custom.forEach(x=>{const cv=e&&e.custom?e.custom[x.k]:(P['c_'+x.k]||'');const r=x.req?' <i class="req">*</i>':'';
+  h+=x.t==='yn'?`<div class="fld" data-f="c_${x.k}"><div class="lrow"><span class="lt">${esc(x.l)}${r}</span>${pinBtn('c_'+x.k)}</div>${chips('f_c_'+x.k,['হ্যাঁ','না'],cv)}</div>`:`<div class="fld" data-f="c_${x.k}"><div class="lrow"><span class="lt">${esc(x.l)}${r}</span>${pinBtn('c_'+x.k)}</div><input id="f_c_${x.k}" ${x.t==='number'?'inputmode="numeric"':''} value="${esc(cv)}" aria-label="${esc(x.l)}"></div>`});
+ if(on('photo'))h+=`<div class="fld" data-f="photo">${L('photo')}<div class="photo"><img id="f_photoPrev" alt="খানা প্রধানের ছবি" ${e&&e.photo?`src="${e.photo}"`:'hidden'}><label class="btn ghost">ছবি তুলুন<input type="file" id="f_photo" accept="image/*" capture="environment" hidden></label><input type="hidden" id="f_photoData" value="${e&&e.photo?esc(e.photo):''}"></div></div>`;
+ if(on('remarks'))h+=`<div class="fld" data-f="remarks">${L('remarks')}<textarea id="f_remarks" rows="2" aria-label="মন্তব্য">${esc(e?e.remarks:'')}</textarea></div>`;
+ h+=`<p class="err" id="f_err" role="alert"></p><div class="actions">${preview?'':e?`<button class="btn big" type="submit">সংশোধন সেভ করুন</button>${canDel(e)?`<button class="btn red ghost" type="button" data-act="delEntry" data-id="${e.id}">মুছে ফেলুন</button>`:''}`:`<button class="btn big wide" type="submit">সেভ করুন · পরের খানা</button>`}</div>
+ ${e||preview?'':'<p class="muted small center">সেভ করলে ফর্ম খালি হয়ে পরের খানার জন্য তৈরি হবে। শেষ হলে উপরে "ফিরে যান" চাপুন।</p>'}</form>`;return h}
+function renderMini(){const el=$('#mini');if(!el)return;const u=formUnion(),m=me();if(!u)return;const w=+($('#f_ward')||{}).value||S.ward;const mine=allEntries().filter(e=>e.by===m.id&&e.ward===w&&e.union===u.id);const last=lastInWard(u.id,w);
+ el.innerHTML=`<span><b>${bn(w)} নং ওয়ার্ড</b> · আপনার ${bn(mine.length)}টা · আজ ${bn(mine.filter(e=>dayKey(e.at)===todayKey()).length)}টা${last?` · শেষ হোল্ডিং <b>${bn(last.holding)}</b>`:''}</span><button class="btn small ghost" data-act="sheet">তালিকা দেখুন</button>`}
+function entryView(){const u=formUnion();const e=S.editId?allEntries().find(x=>x.id===S.editId):null;if(!u)return '<p class="pad">ইউনিয়ন পাওয়া যায়নি</p>';
+ return `<div class="mini" id="mini"></div><section class="formwrap"><div class="fhead"><button class="btn small ghost" data-act="back">← ফিরে যান</button><div><h2>${e?'খানার তথ্য সংশোধন':'নতুন খানা'}</h2><small class="muted">${esc(u.name)}</small></div></div>
+ ${S.flash?`<div class="banner good" id="flash">সেভ হয়েছে: হোল্ডিং ${bn(S.flash.h)} · ${esc(S.flash.n)}</div>`:''}${formHTML(u,e)}</section>`}
+function sheetView(){const u=formUnion(),w=+($('#f_ward')||{}).value||S.ward;const rows=allEntries().filter(e=>e.union===u.id&&e.ward===w&&(e.by===me().id||can('wardList')||me().role!=='worker')).sort((a,b)=>hnum(b.holding)-hnum(a.holding)).slice(0,60);
+ return `<h3>${bn(w)} নং ওয়ার্ড: শেষ এন্ট্রিগুলো</h3><div class="scroll paper"><table><thead><tr><th>হোল্ডিং</th><th>মালিকের নাম</th><th>পিতা/স্বামী</th><th>গ্রাম</th></tr></thead><tbody>${rows.map(e=>`<tr class="${e.pending?'pend':''}"><td><b>${bn(e.holding)}</b></td><td>${esc(e.owner)}</td><td>${esc(e.guardian)}</td><td>${esc(e.village)}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">এখনো কিছু নেই</td></tr>'}</tbody></table></div><div class="row end"><button class="btn" data-act="closeModal">ঠিক আছে</button></div>`}
+const radio=n=>{const r=document.querySelector(`input[name="${n}"]:checked`);return r?r.value:''};
+const val=id=>{const el=$('#'+id);return el?el.value.trim():''};
+function readForm(c){const o={guardianType:radio('f_gtype')||'পিতা',guardian:val('f_guardian'),mother:val('f_mother'),mobile:en(val('f_mobile')).replace(/\D/g,''),nid:en(val('f_nid')).replace(/\D/g,''),
+ house:radio('f_house'),poverty:radio('f_poverty'),occupation:radio('f_occupation'),latrine:radio('f_latrine'),tubewell:radio('f_tubewell'),male:num(val('f_male')),female:num(val('f_female')),land:en(val('f_land')),landUnit:val('f_landUnit'),property:val('f_property'),
+ value:num(val('f_value')),tax:num(val('f_tax')),arrears:num(val('f_arrears')),prevHolding:en(val('f_prevHolding')),receipt:en(val('f_receipt')),photo:val('f_photoData'),remarks:val('f_remarks'),custom:{}};
+ const fv=radio('f_fee');o.feeAmt=fv==='আদায় হয়নি'?0:fv?num(fv):'';c.custom.forEach(x=>{o.custom[x.k]=x.t==='yn'?radio('f_c_'+x.k):val('f_c_'+x.k)});
+ return {ward:+val('f_ward'),holding:en(val('f_holding')).trim(),village:val('f_village'),owner:val('f_owner'),data:o}}
+function validate(u,c,r,id){const f=c.fields,d=r.data,miss=[];
+ const has={holding:r.holding,village:r.village,owner:r.owner,guardian:d.guardian,mother:d.mother,mobile:d.mobile,nid:d.nid,house:d.house,latrine:d.latrine,tubewell:d.tubewell,members:d.male!==''||d.female!=='',land:d.land,poverty:d.poverty,occupation:d.occupation,property:d.property,value:d.value!=='',tax:d.tax!=='',prevHolding:d.prevHolding,arrears:d.arrears!=='',fee:d.feeAmt!=='',photo:d.photo,remarks:d.remarks};
+ FIELDS.forEach(x=>{if(f[x.k].on&&f[x.k].req&&!has[x.k])miss.push(x.k)});c.custom.forEach(x=>{if(x.req&&!d.custom[x.k])miss.push('c_'+x.k)});
+ $$('.fld.bad').forEach(x=>x.classList.remove('bad'));
+ if(miss.length){miss.forEach(k=>{const el=document.querySelector(`.fld[data-f="${k}"]`);el&&el.classList.add('bad')});return {msg:'লাল দাগ দেওয়া ঘরগুলো পূরণ করুন',k:miss[0]}}
+ if(d.mobile&&!/^01[3-9]\d{8}$/.test(d.mobile))return {msg:'মোবাইল নম্বর ১১ সংখ্যার হবে, ০১ দিয়ে শুরু',k:'mobile'};
+ if(d.nid&&![10,13,17].includes(d.nid.length))return {msg:'জাতীয় পরিচয়পত্র নং ১০, ১৩ বা ১৭ সংখ্যার হয়',k:'nid'};
+ const dup=allEntries().find(x=>x.id!==id&&x.union===u.id&&x.ward===r.ward&&en(x.holding)===r.holding);
+ if(dup&&S.dupOK!==r.ward+'/'+r.holding){S.dupOK=r.ward+'/'+r.holding;return {msg:`এই ওয়ার্ডে হোল্ডিং ${bn(r.holding)} আগে আছে (${dup.owner})। ঠিক থাকলে আবার সেভ চাপুন।`,k:'holding'}}
+ return null}
+async function submitEntry(){const u=formUnion(),c=cfgOf(u),m=me();const id=val('f_id');const old=id?allEntries().find(x=>x.id===id):null;
+ const r=readForm(c);const bad=validate(u,c,r,id);
+ if(bad){$('#f_err').textContent=bad.msg;const el=document.querySelector(`.fld[data-f="${bad.k}"]`);if(el){el.classList.add('bad');el.scrollIntoView({block:'center',behavior:'smooth'})}toast(bad.msg,'bad');return}
+ S.dupOK='';
+ const row={id:old?old.id:uuid(),union_id:u.id,ward:r.ward,holding:r.holding,village:r.village,owner:r.owner,data:r.data,created_at:old?new Date(old.at).toISOString():new Date().toISOString(),created_by:old?old.by:m.id,updated_at:new Date().toISOString(),_owner:m.id};
+ OUT.set(row.id,row);await idbPut('outbox',row);
+ if(!old){ls.set('kh_lastv_'+m.id+'_'+u.id+'_'+r.ward,r.village);ls.set('kh_lu_'+m.id,r.data.landUnit);
+  const P={};$$('[data-pin]').forEach(i=>{if(i.checked){const k=i.dataset.pin;P[k]=k==='fee'?(r.data.feeAmt===0?'0':String(r.data.feeAmt)):k.startsWith('c_')?r.data.custom[k.slice(2)]:r.data[k]}});ls.set('kh_pins_'+m.id,P);
+  S.flash={h:r.holding,n:r.owner};S.ward=r.ward;S.formWard=r.ward;render();scrollTo({top:0});toast('সেভ হয়েছে · হোল্ডিং '+bn(r.holding),'good');setTimeout(()=>{const g=$('#f_owner');g&&g.focus({preventScroll:true})},60);setTimeout(()=>{const f=$('#flash');f&&f.remove();S.flash=null},5000)}
+ else{toast('সংশোধন সেভ হয়েছে','good');S.view='home';S.editId=null;render()}
+ sync()}
+async function resizePhoto(file){const url=URL.createObjectURL(file);const img=new Image();await new Promise((r,j)=>{img.onload=r;img.onerror=j;img.src=url});
+ const s=Math.min(1,420/Math.max(img.width,img.height));const cv=document.createElement('canvas');cv.width=Math.round(img.width*s);cv.height=Math.round(img.height*s);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);URL.revokeObjectURL(url);return cv.toDataURL('image/jpeg',0.55)}
+
+// ================= admin / supervisor =================
+function tabsHTML(){const m=me();const t=[['dash','ড্যাশবোর্ড',m.role==='admin'||can('chart')],['data','খানার তালিকা',m.role==='admin'||can('view')],['clients','ক্লায়েন্ট',m.role==='admin'],['unions','ইউনিয়ন ও ফর্ম',m.role==='supervisor'&&can('settings')],['users',m.role==='admin'?'সব ব্যবহারকারী':'মাঠকর্মী',m.role==='admin'||can('workers')],['export','এক্সেল/ওয়ার্ড',can('excel')||can('word')],['font','ফন্ট রূপান্তর',true]].filter(x=>x[2]);
+ if(!t.find(x=>x[0]===S.tab))S.tab=t[0][0];return `<nav class="tabs scroll">${t.map(x=>`<button class="${S.tab===x[0]?'on':''}" data-act="tab" data-t="${x[0]}">${x[1]}</button>`).join('')}</nav>`}
+function bars(rows){const mx=Math.max(1,...rows.map(r=>r[1]));return rows.map(r=>`<div class="bar"><span>${r[0]}</span><div><i style="width:${r[1]?Math.max(2,r[1]/mx*100):0}%"></i></div><b>${bn(r[1])}</b></div>`).join('')}
+function scopeUnions(){let us=BOOT.unions.filter(u=>u.active!==false);if(S.filter.client)us=us.filter(u=>u.client_id===S.filter.client);return us}
+function dashView(){const m=me();const us=scopeUnions();const ids=us.map(u=>u.id);const E=allEntries().filter(e=>ids.includes(e.union));const td=E.filter(e=>dayKey(e.at)===todayKey());
+ const ws=BOOT.users.filter(x=>x.role==='worker'&&ids.includes(x.union_id));const onl=ws.filter(w=>w.last_seen&&Date.now()-Date.parse(w.last_seen)<10*60e3);
+ const recent=E.slice().sort((a,b)=>b.upd-a.upd).slice(0,8);
+ let h=`${m.role==='admin'&&BOOT.clients.length?`<div class="row filt"><label class="inl">ক্লায়েন্ট<select id="flt_client"><option value="">সব ক্লায়েন্ট</option>${BOOT.clients.map(c=>`<option value="${c.id}" ${S.filter.client===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label></div>`:''}
+ <section class="kpis"><div><b>${bn(E.length)}</b><span>মোট খানা</span></div><div><b>${bn(td.length)}</b><span>আজকের এন্ট্রি</span></div><div><b>${bn(us.length)}</b><span>ইউনিয়ন</span></div><div><b>${bn(onl.length)}<small>/${bn(ws.filter(w=>w.active).length)}</small></b><span>এখন অনলাইন কর্মী</span></div></section>
+ <div class="dgrid"><div>`;
+ h+=us.map(u=>{const ue=E.filter(e=>e.union===u.id);const c=CL(u.client_id);return `<section class="panel"><div class="ph"><div><h3>${esc(u.name)}</h3><small class="muted">${esc(u.upazila)}, ${esc(u.district)}${c?' · '+esc(c.name):''}</small></div><b class="bignum">${bn(ue.length)}<small> খানা · আজ ${bn(ue.filter(e=>dayKey(e.at)===todayKey()).length)}</small></b></div><div class="bars">${bars(Array.from({length:u.wards},(_,i)=>[bn(i+1)+' নং ওয়ার্ড',ue.filter(e=>e.ward===i+1).length]))}</div></section>`}).join('')||'<section class="panel"><p class="empty">কোনো ইউনিয়ন নেই। "ক্লায়েন্ট" ট্যাবে গিয়ে ক্লায়েন্ট আর ইউনিয়ন যোগ করুন।</p></section>';
+ h+=`</div><div><section class="panel"><h3>সর্বশেষ এন্ট্রি <small class="live">লাইভ</small></h3>${recent.map(e=>`<div class="feed"><b>${esc(e.owner)}</b><small>হোল্ডিং ${bn(e.holding)} · ${bn(e.ward)} নং ওয়ার্ড · ${esc((US(e.by)||{}).name||'')} · ${ago(e.upd)}</small></div>`).join('')||'<p class="empty">এখনো কিছু আসেনি</p>'}</section></div></div>
+ <section class="panel"><h3>কোন মাঠকর্মী কতটা দিয়েছে</h3><div class="scroll"><table class="stack"><thead><tr><th>নাম</th><th>ইউনিয়ন</th><th>ওয়ার্ড</th><th>আজ</th><th>মোট</th><th>শেষ সংযোগ</th></tr></thead><tbody>${ws.sort((a,b)=>E.filter(e=>e.by===b.id).length-E.filter(e=>e.by===a.id).length).map(w=>{const we=E.filter(e=>e.by===w.id);return `<tr class="${w.active?'':'off'}"><td><b>${esc(w.name)}</b>${w.active?'':' (বন্ধ)'}<br><small class="muted">${esc(w.login)}</small></td><td>${esc((U(w.union_id)||{}).name||'')}</td><td>${bn((w.wards||[]).join(', '))}</td><td>${bn(we.filter(e=>dayKey(e.at)===todayKey()).length)}</td><td><b>${bn(we.length)}</b></td><td>${ago(w.last_seen)}</td></tr>`}).join('')||'<tr><td colspan="6" class="empty">কোনো মাঠকর্মী নেই</td></tr>'}</tbody></table></div></section>`;
+ return h}
+function dataView(){const F=S.filter;const us=scopeUnions();if(F.union&&!us.find(u=>u.id===F.union))F.union='';const ids=F.union?[F.union]:us.map(u=>u.id);
+ let E=allEntries().filter(e=>ids.includes(e.union));if(F.ward)E=E.filter(e=>e.ward===+F.ward);if(F.village)E=E.filter(e=>e.village===F.village);if(F.worker)E=E.filter(e=>e.by===F.worker);
+ if(F.q){const q=en(F.q);E=E.filter(e=>[e.owner,e.guardian,e.mother,e.holding,e.mobile,e.village].some(x=>en(x||'').includes(q)))}
+ E.sort((a,b)=>a.union.localeCompare(b.union)||a.ward-b.ward||hnum(a.holding)-hnum(b.holding));
+ const vills=[...new Set(allEntries().filter(e=>ids.includes(e.union)&&(!F.ward||e.ward===+F.ward)).map(e=>e.village))].filter(Boolean);
+ const wk=BOOT.users.filter(x=>x.role==='worker'&&ids.includes(x.union_id));const maxW=Math.max(9,...us.map(u=>u.wards));
+ const per=100,pages=Math.max(1,Math.ceil(E.length/per));if(S.page>=pages)S.page=0;const rows=E.slice(S.page*per,S.page*per+per);
+ return `<section class="filters">${me().role==='admin'?`<select id="flt_client" aria-label="ক্লায়েন্ট"><option value="">সব ক্লায়েন্ট</option>${BOOT.clients.map(c=>`<option value="${c.id}" ${F.client===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`:''}
+ <select id="flt_union" aria-label="ইউনিয়ন"><option value="">সব ইউনিয়ন</option>${us.map(u=>`<option value="${u.id}" ${F.union===u.id?'selected':''}>${esc(u.name)}</option>`).join('')}</select>
+ <select id="flt_ward" aria-label="ওয়ার্ড"><option value="">সব ওয়ার্ড</option>${Array.from({length:maxW},(_,i)=>`<option value="${i+1}" ${+F.ward===i+1?'selected':''}>${bn(i+1)} নং ওয়ার্ড</option>`).join('')}</select>
+ <select id="flt_village" aria-label="গ্রাম"><option value="">সব গ্রাম</option>${vills.map(v=>`<option ${F.village===v?'selected':''}>${esc(v)}</option>`).join('')}</select>
+ <select id="flt_worker" aria-label="মাঠকর্মী"><option value="">সব মাঠকর্মী</option>${wk.map(w=>`<option value="${w.id}" ${F.worker===w.id?'selected':''}>${esc(w.name)}</option>`).join('')}</select>
+ <input id="flt_q" placeholder="নাম/হোল্ডিং/মোবাইল খুঁজুন" value="${esc(F.q)}" aria-label="খুঁজুন"></section>
+ <div class="row between"><p class="muted small">${bn(E.length)}টা খানা</p>${can('edit')&&us.length?'<button class="btn small" data-act="officeNew">+ অফিস থেকে খানা যোগ</button>':''}</div>
+ <div class="scroll"><table class="stack data"><thead><tr><th>হোল্ডিং</th><th>মালিকের নাম</th><th>পিতা/স্বামী</th><th>মাতা</th><th>মোবাইল</th><th>গ্রাম</th><th>ওয়ার্ড</th><th>বাড়ি</th><th>কর</th><th>মাঠকর্মী</th><th>সময়</th><th></th></tr></thead><tbody>
+ ${rows.map(e=>`<tr><td><b>${bn(e.holding)}</b></td><td>${e.photo?`<img class="thumb" src="${e.photo}" alt="">`:''}<b>${esc(e.owner)}</b></td><td>${esc(e.guardian)}</td><td>${esc(e.mother)}</td><td>${bn(e.mobile)}</td><td>${esc(e.village)}</td><td>${bn(e.ward)}</td><td>${esc(e.house)}</td><td>${money(e.tax)}</td><td>${esc((US(e.by)||{}).name||'')}</td><td>${when(e.at)}</td><td class="act">${canEdit(e)?`<button class="btn small ghost" data-act="editEntry" data-id="${e.id}">সংশোধন</button>`:''}${canDel(e)?`<button class="btn small red ghost" data-act="delEntry" data-id="${e.id}">মুছুন</button>`:''}</td></tr>`).join('')||'<tr><td colspan="12" class="empty">কিছু পাওয়া যায়নি</td></tr>'}
+ </tbody></table></div>${pages>1?`<div class="pager">${Array.from({length:pages},(_,i)=>`<button class="${i===S.page?'on':''}" data-act="page" data-p="${i}">${bn(i+1)}</button>`).join('')}</div>`:''}`}
+
+// ---- clients (admin hub) ----
+function clientsView(){if(S.unionEdit)return unionEditView();if(S.client)return clientDetail(S.client);const E=allEntries();
+ return `<section class="panel"><div class="ph"><div><h3>ক্লায়েন্ট</h3><small class="muted">প্রত্যেক ক্লায়েন্টের ইউনিয়ন, সুপারভাইজার আর মাঠকর্মী আলাদা থাকে। একজন আরেকজনের কাজ দেখে না।</small></div><button class="btn small" data-act="clientNew">+ নতুন ক্লায়েন্ট</button></div>
+ <div class="cgrid">${BOOT.clients.map(c=>{const us=BOOT.unions.filter(u=>u.client_id===c.id);const ids=us.map(u=>u.id);const sv=BOOT.users.filter(x=>x.role==='supervisor'&&x.client_id===c.id).length;const wk=BOOT.users.filter(x=>x.role==='worker'&&x.client_id===c.id).length;
+  return `<button class="ccard ${c.active?'':'off'}" data-act="clientOpen" data-id="${c.id}"><b>${esc(c.name)}</b><small>${esc(c.phone||'')}</small><span>${bn(us.length)} ইউনিয়ন · ${bn(sv)} সুপারভাইজার · ${bn(wk)} মাঠকর্মী</span><em>${bn(E.filter(e=>ids.includes(e.union)).length)} খানা</em></button>`}).join('')||'<p class="empty">এখনো কোনো ক্লায়েন্ট নেই। "+ নতুন ক্লায়েন্ট" চাপুন।</p>'}</div></section>`}
+function clientDetail(cid){const c=CL(cid);if(!c){S.client=null;return clientsView()}const us=BOOT.unions.filter(u=>u.client_id===cid);const E=allEntries();
+ const sv=BOOT.users.filter(x=>x.role==='supervisor'&&x.client_id===cid),wk=BOOT.users.filter(x=>x.role==='worker'&&x.client_id===cid);
+ return `<div class="fhead"><button class="btn small ghost" data-act="clientBack">← সব ক্লায়েন্ট</button><div><h2>${esc(c.name)}</h2><small class="muted">${esc(c.phone||'')} ${esc(c.note||'')}</small></div><button class="btn small ghost" data-act="clientEdit" data-id="${cid}">নাম/ফোন বদল</button></div>
+ <section class="panel"><div class="ph"><h3>ইউনিয়ন</h3><button class="btn small" data-act="unionNew" data-c="${cid}">+ নতুন ইউনিয়ন</button></div>${us.map(u=>`<div class="urow"><div><b>${esc(u.name)}</b><small>${esc(u.upazila)}, ${esc(u.district)} · ${bn(u.wards)}টা ওয়ার্ড · ${bn(E.filter(e=>e.union===u.id).length)} খানা</small></div><button class="btn small ghost" data-act="unionEdit" data-id="${u.id}">ফর্ম, গ্রাম ও সেটিং</button></div>`).join('')||'<p class="empty">কোনো ইউনিয়ন নেই</p>'}</section>
+ <section class="panel"><div class="ph"><h3>সুপারভাইজার / ম্যানেজার</h3><button class="btn small" data-act="userNew" data-r="supervisor" data-c="${cid}">+ নতুন সুপারভাইজার</button></div>${sv.map(userRow).join('')||'<p class="empty">কেউ নেই</p>'}</section>
+ <section class="panel"><div class="ph"><h3>মাঠকর্মী</h3><button class="btn small" data-act="userNew" data-r="worker" data-c="${cid}">+ নতুন মাঠকর্মী</button></div>${wk.map(userRow).join('')||'<p class="empty">কেউ নেই</p>'}</section>`}
+function userRow(x){const where=x.role==='worker'?esc((U(x.union_id)||{}).name||'ইউনিয়ন নেই')+' · ওয়ার্ড '+bn((x.wards||[]).join(', ')):x.role==='supervisor'?(x.unions||[]).map(id=>esc((U(id)||{}).name||'')).join(', ')||'কোনো ইউনিয়ন নেই':'সব কিছু';
+ const n=allEntries().filter(e=>e.by===x.id).length;
+ return `<div class="urow ${x.active?'':'off'}"><div><b>${esc(x.name)}</b> <span class="tag">${ROLE[x.role]}</span><small>আইডি: <b>${esc(x.login)}</b> · ${where}${x.role==='worker'?' · '+bn(n)+'টা খানা':''} · শেষ সংযোগ ${ago(x.last_seen)}${x.active?'':' · বন্ধ'}</small></div>${x.id===me().id?'':`<span class="row"><button class="btn small ghost" data-act="userEdit" data-id="${x.id}">সম্পাদনা</button>${x.role!=='admin'?`<button class="btn small ${x.active?'red ghost':''}" data-act="userToggle" data-id="${x.id}">${x.active?'বন্ধ করুন':'চালু করুন'}</button>`:''}</span>`}</div>`}
+function usersView(){const m=me();let L=BOOT.users.filter(x=>m.role==='admin'||x.role==='worker');if(S.userRole)L=L.filter(x=>x.role===S.userRole);if(S.filter.client)L=L.filter(x=>x.client_id===S.filter.client);
+ const q=S.userQ.trim().toLowerCase();if(q)L=L.filter(x=>(x.name+' '+x.login+' '+x.phone).toLowerCase().includes(q));
+ return `<section class="panel"><div class="ph"><h3>${m.role==='admin'?'সব ব্যবহারকারী':'মাঠকর্মী'}</h3><span class="row">${m.role==='admin'?'<button class="btn small ghost" data-act="userNew" data-r="admin">+ আরেকজন অ্যাডমিন</button>':''}<button class="btn small" data-act="userNew" data-r="worker">+ নতুন মাঠকর্মী</button></span></div>
+ <div class="filters three">${m.role==='admin'?`<select id="flt_role" aria-label="ধরন"><option value="">সবাই</option>${Object.entries(ROLE).map(([k,v])=>`<option value="${k}" ${S.userRole===k?'selected':''}>${v}</option>`).join('')}</select><select id="flt_client" aria-label="ক্লায়েন্ট"><option value="">সব ক্লায়েন্ট</option>${BOOT.clients.map(c=>`<option value="${c.id}" ${S.filter.client===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`:''}<input id="flt_user" placeholder="নাম, আইডি বা মোবাইল" value="${esc(S.userQ)}" aria-label="খুঁজুন"></div>
+ <p class="muted small">কেউ চাকরি ছেড়ে গেলে "বন্ধ করুন" চাপুন। তার ফোনে জমা থাকা এন্ট্রি নেট পেলে চলে আসবে, নতুন এন্ট্রি আর করতে পারবে না।</p>${L.map(userRow).join('')||'<p class="empty">কেউ নেই</p>'}</section>`}
+function userForm(x){const m=me();const r=x.role;const cid=x.client_id||S.client||(m.role==='supervisor'?m.client_id:'')||'';
+ const unionsFor=c=>BOOT.unions.filter(u=>(!c||u.client_id===c)&&(m.role==='admin'||u.id&&(m.unions||[]).includes(u.id)));
+ const wu=U(x.union_id)||unionsFor(cid)[0];
+ return `<h3>${x.id?esc(x.name):r==='supervisor'?'নতুন সুপারভাইজার':r==='admin'?'নতুন অ্যাডমিন':'নতুন মাঠকর্মী'}</h3><form id="userForm" autocomplete="off"><input type="hidden" id="us_id" value="${esc(x.id||'')}"><input type="hidden" id="us_role" value="${r}">
+ <label>নাম<input id="us_name" value="${esc(x.name||'')}" required></label><div class="two"><label>ইউজার আইডি (ইংরেজিতে)<input id="us_login" autocapitalize="off" spellcheck="false" value="${esc(x.login||'')}" required></label><label>${x.id?'নতুন পাসওয়ার্ড (বদলাতে চাইলে)':'পাসওয়ার্ড'}<input id="us_pw" autocomplete="new-password" placeholder="${x.id?'আগেরটাই থাকবে':''}"></label></div>
+ <label>মোবাইল<input id="us_phone" inputmode="tel" value="${esc(x.phone||'')}"></label>
+ ${r==='admin'?'':m.role==='admin'?`<label>ক্লায়েন্ট<select id="us_client"><option value="">বাছাই করুন</option>${BOOT.clients.map(c=>`<option value="${c.id}" ${c.id===cid?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>`:''}
+ ${r==='supervisor'?`<div class="lab">কোন কোন ইউনিয়ন দেখবে</div><div class="checks" id="us_unions">${unionsFor(cid).map(u=>`<label class="chk"><input type="checkbox" data-uu="${u.id}" ${(x.unions||[]).includes(u.id)?'checked':''}> ${esc(u.name)}</label>`).join('')||'<p class="muted small">আগে এই ক্লায়েন্টের ইউনিয়ন যোগ করুন</p>'}</div>`:''}
+ ${r==='worker'?`<label>ইউনিয়ন<select id="us_union">${unionsFor(cid).map(u=>`<option value="${u.id}" ${wu&&u.id===wu.id?'selected':''}>${esc(u.name)}</option>`).join('')}</select></label><div class="lab">কোন ওয়ার্ডে কাজ করবে</div><div class="checks wards" id="us_wards">${wardChecks(wu,x.wards||[])}</div>`:''}
+ ${r==='admin'?'':`<div class="lab">অনুমতি</div><div class="checks">${(r==='supervisor'?SPERMS:WPERMS).map(p=>`<label class="chk"><input type="checkbox" data-up="${p[0]}" ${(x.perms||{})[p[0]]?'checked':''}> ${p[1]}</label>`).join('')}</div>`}
+ ${r==='worker'?'<p class="muted small">নতুন খানা এন্ট্রি আর নিজের এন্ট্রি দেখা সব মাঠকর্মী পারে। পাঠানোর আগে নিজের এন্ট্রি সংশোধনও পারে। ডাউনলোড কখনো পারে না।</p>':''}
+ <p class="err" id="us_err"></p><div class="row end"><button type="button" class="btn ghost" data-act="closeModal">বাতিল</button><button class="btn" type="submit" id="us_btn">সেভ</button></div></form>`}
+const wardChecks=(u,sel)=>u?Array.from({length:u.wards},(_,i)=>`<label class="chk"><input type="checkbox" data-uw="${i+1}" ${sel.includes(i+1)?'checked':''}> ${bn(i+1)}</label>`).join(''):'<p class="muted small">ইউনিয়ন নেই</p>';
+async function saveUser(){const id=val('us_id'),role=val('us_role');const p={id,role,name:val('us_name'),login:val('us_login'),pw:val('us_pw'),phone:en(val('us_phone')),client_id:$('#us_client')?val('us_client'):(S.client||me().client_id||''),perms:Object.fromEntries($$('[data-up]').map(i=>[i.dataset.up,i.checked?1:0]))};
+ if(role==='supervisor'){p.unions=$$('[data-uu]').filter(i=>i.checked).map(i=>i.dataset.uu);if(!p.client_id)return $('#us_err').textContent='ক্লায়েন্ট বাছাই করুন'}
+ if(role==='worker'){p.union_id=val('us_union');p.wards=$$('[data-uw]').filter(i=>i.checked).map(i=>+i.dataset.uw);if(!p.union_id)return $('#us_err').textContent='ইউনিয়ন বাছাই করুন';if(!p.wards.length)return $('#us_err').textContent='অন্তত একটা ওয়ার্ড বাছাই করুন'}
+ if(!/^[a-z0-9._-]{3,}$/i.test(p.login))return $('#us_err').textContent='ইউজার আইডি ইংরেজি অক্ষর/সংখ্যায়, অন্তত ৩ অক্ষর';
+ if(!id&&p.pw.length<4)return $('#us_err').textContent='পাসওয়ার্ড অন্তত ৪ অক্ষর';
+ $('#us_btn').disabled=true;try{await rpc('user_save',{p_token:SES.token,p});closeModal();toast('সেভ হয়েছে'+(p.pw?' · আইডি '+p.login.toLowerCase()+', পাসওয়ার্ড '+p.pw:''),'good');await sync(true)}catch(e){$('#us_err').textContent=errText(e);$('#us_btn').disabled=false}}
+
+// ---- union editor ----
+function unionsView(){if(S.unionEdit)return unionEditView();return `<section class="panel"><h3>ইউনিয়ন</h3>${BOOT.unions.map(u=>`<div class="urow"><div><b>${esc(u.name)}</b><small>${esc(u.upazila)}, ${esc(u.district)}</small></div><button class="btn small ghost" data-act="unionEdit" data-id="${u.id}">ফর্ম, গ্রাম ও সেটিং</button></div>`).join('')}</section>`}
+function unionEditView(){const u=S.unionEdit,c=u.config,fx=c.export;
+ const xl=k=>k.startsWith('c_')?(c.custom.find(x=>'c_'+x.k===k)||{}).l:(XCOLS.find(x=>x[0]===k)||[])[1];
+ const order=(fx._order||fx.cols.concat(XCOLS.map(x=>x[0]).filter(k=>!fx.cols.includes(k)))).concat(c.custom.map(x=>'c_'+x.k)).filter((k,i,a)=>a.indexOf(k)===i&&xl(k));
+ return `<section class="formwrap wide"><div class="fhead"><button class="btn small ghost" data-act="unionBack">← ফিরে যান</button><h2>${u.name?esc(u.name):'নতুন ইউনিয়ন'}</h2></div>
+ <div class="panel"><h3>পরিচিতি</h3>${me().role==='admin'?`<label>ক্লায়েন্ট<select id="un_client">${BOOT.clients.map(x=>`<option value="${x.id}" ${x.id===u.client_id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>`:''}
+ <label>ইউনিয়ন পরিষদের নাম<input id="un_name" value="${esc(u.name)}" placeholder="যেমন ২ নং শুক্তাগড় ইউনিয়ন পরিষদ"></label>
+ <div class="three"><label>জেলা<select id="un_district"><option value="">বাছাই করুন</option>${DISTRICTS.map(d=>`<option ${u.district===d?'selected':''}>${d}</option>`).join('')}</select></label><label>উপজেলা<input id="un_upazila" value="${esc(u.upazila)}"></label><label>ওয়ার্ড সংখ্যা<input id="un_wards" inputmode="numeric" value="${bn(u.wards)}"></label></div></div>
+ <div class="panel"><h3>ওয়ার্ড অনুযায়ী গ্রাম</h3><p class="muted small">প্রতিটা ওয়ার্ডের গ্রামের নাম কমা দিয়ে লিখুন। মাঠকর্মী ওয়ার্ড বাছলে এগুলো চাপ দেওয়ার বোতাম হয়ে আসবে। নতুন গ্রাম মাঠকর্মী নিজেও লিখতে পারবে।</p>
+ <div class="vgrid">${Array.from({length:u.wards},(_,i)=>`<label>${bn(i+1)} নং ওয়ার্ড<input data-vw="${i+1}" value="${esc((c.villages[i+1]||[]).join(', '))}" placeholder="গ্রাম১, গ্রাম২"></label>`).join('')}</div></div>
+ <div class="panel"><h3>ফর্মের ঘর</h3><p class="muted small">কোন ঘর মাঠকর্মীর ফোনে দেখাবে আর কোনটা ছাড়া সেভ হবে না। শুধু এই ইউনিয়নের জন্য।</p>
+ <div class="scroll"><table class="cfg"><thead><tr><th>ঘর</th><th>এই ইউনিয়নে অন্য নাম</th><th>দেখাবে</th><th>বাধ্যতামূলক</th></tr></thead><tbody>${FIELDS.map(f=>{const x=c.fields[f.k];return `<tr><td>${esc(f.l)}</td><td><input aria-label="অন্য নাম" data-ufl="${f.k}" value="${esc(x.label)}" placeholder="একই থাকবে"></td><td><label class="sw"><input type="checkbox" aria-label="দেখাবে" data-uon="${f.k}" ${x.on||f.fixed?'checked':''} ${f.fixed?'disabled':''}><span></span></label></td><td><label class="sw"><input type="checkbox" aria-label="বাধ্যতামূলক" data-ureq="${f.k}" ${x.req?'checked':''}><span></span></label></td></tr>`}).join('')}</tbody></table></div>
+ <h4>নিজের নতুন ঘর</h4>${c.custom.map((x,i)=>`<div class="crow"><input data-cl="${i}" value="${esc(x.l)}" aria-label="ঘরের নাম"><select data-ct="${i}" aria-label="ধরন"><option value="text" ${x.t==='text'?'selected':''}>লেখা</option><option value="number" ${x.t==='number'?'selected':''}>সংখ্যা</option><option value="yn" ${x.t==='yn'?'selected':''}>হ্যাঁ/না</option></select><label class="chk"><input type="checkbox" data-cr="${i}" ${x.req?'checked':''}> বাধ্যতামূলক</label><button class="btn small red ghost" data-act="cDel" data-i="${i}">বাদ</button></div>`).join('')}<button class="btn small ghost" data-act="cAdd">+ ঘর যোগ করুন</button></div>
+ <div class="panel"><h3>বাছাইয়ের তালিকা</h3><p class="muted small">প্রতি লাইনে একটা। মাঠকর্মী চাপ দিয়ে বাছবে।</p><div class="three"><label>বাড়ির প্রকৃতি<textarea id="op_house" rows="6">${esc(c.opts.house.join('\n'))}</textarea></label><label>পেশা<textarea id="op_occupation" rows="6">${esc(c.opts.occupation.join('\n'))}</textarea></label><label>দরিদ্র সীমা<textarea id="op_poverty" rows="6">${esc(c.opts.poverty.join('\n'))}</textarea></label></div>
+ <div class="two"><label>জমির একক<input id="op_land" value="${esc(c.landUnits.join(', '))}"></label><label>কার্ড ফি (টাকা)<input id="op_fees" value="${esc(bn(c.fees.join(', ')))}"></label></div><label class="chk"><input type="checkbox" id="op_receipt" ${c.receipt?'checked':''}> রশিদের সিরিয়াল নম্বর লেখার ঘর রাখুন</label></div>
+ <div class="panel"><h3>এক্সেল/ওয়ার্ড ফরম্যাট</h3><p class="muted small">টিক দেওয়া কলামগুলো এই ক্রমে ফাইলে যাবে। তীর দিয়ে ক্রম বদলান।</p>
+ <ol class="xcols">${order.map(k=>`<li><label class="chk"><input type="checkbox" data-xc="${k}" ${fx.cols.includes(k)?'checked':''}> ${esc(xl(k))}</label><span><button type="button" data-act="xUp" data-k="${k}" aria-label="উপরে">↑</button><button type="button" data-act="xDown" data-k="${k}" aria-label="নিচে">↓</button></span></li>`).join('')}</ol>
+ <label>শিরোনাম<input id="x_title1" value="${esc(fx.title1)}"></label>
+ <div class="three"><label class="chk"><input type="checkbox" id="x_fy" ${fx.fy.on?'checked':''}> অর্থবছরের ফাঁকা কলাম</label><label>প্রথম অর্থবছর<input id="x_fys" inputmode="numeric" value="${bn(fx.fy.start)}"></label><label>কয়টা বছর<input id="x_fyn" inputmode="numeric" value="${bn(fx.fy.n)}"></label></div>
+ <div class="three"><label>আলাদা শিট/পাতা<select id="x_split"><option value="ward" ${fx.split==='ward'?'selected':''}>ওয়ার্ড অনুযায়ী</option><option value="village" ${fx.split==='village'?'selected':''}>গ্রাম অনুযায়ী</option><option value="none" ${fx.split==='none'?'selected':''}>সব একসাথে</option></select></label><label>ফন্ট<select id="x_font"><option value="unicode" ${fx.font==='unicode'?'selected':''}>ইউনিকোড</option><option value="sutonny" ${fx.font==='sutonny'?'selected':''}>SutonnyMJ (বিজয়)</option></select></label><label class="chk"><input type="checkbox" id="x_bnd" ${fx.bnDigits?'checked':''}> সংখ্যা বাংলায়</label></div>
+ <label class="chk"><input type="checkbox" id="x_sign" ${fx.sign?'checked':''}> ওয়ার্ড ফাইলের নিচে মেম্বার/সচিব/চেয়ারম্যানের স্বাক্ষরের ঘর</label></div>
+ <div class="actions sticky"><button class="btn big" data-act="unionSave" id="un_btn">সেটিং সেভ করুন</button><button class="btn ghost" data-act="unionPreview">মাঠকর্মীর ফর্ম দেখুন</button></div></section>`}
+function collectUnion(){const u=S.unionEdit,c=u.config;if(!$('#un_name'))return u;
+ u.name=val('un_name');u.district=val('un_district');u.upazila=val('un_upazila');u.wards=Math.max(1,Math.min(30,parseInt(en(val('un_wards')))||9));if($('#un_client'))u.client_id=val('un_client');
+ $$('[data-vw]').forEach(i=>{c.villages[i.dataset.vw]=i.value.split(/[,،\n]/).map(s=>s.trim()).filter(Boolean)});
+ $$('[data-ufl]').forEach(i=>c.fields[i.dataset.ufl].label=i.value.trim());$$('[data-uon]').forEach(i=>{c.fields[i.dataset.uon].on=i.disabled||i.checked});$$('[data-ureq]').forEach(i=>c.fields[i.dataset.ureq].req=i.checked);
+ $$('[data-cl]').forEach(i=>c.custom[+i.dataset.cl].l=i.value.trim());$$('[data-ct]').forEach(i=>c.custom[+i.dataset.ct].t=i.value);$$('[data-cr]').forEach(i=>c.custom[+i.dataset.cr].req=i.checked);
+ const lines=id=>val(id).split(/\n|,/).map(s=>s.trim()).filter(Boolean);
+ c.opts.house=lines('op_house');c.opts.occupation=lines('op_occupation');c.opts.poverty=lines('op_poverty');c.landUnits=lines('op_land');c.fees=lines('op_fees').map(num).filter(x=>x!=='');c.receipt=$('#op_receipt').checked;
+ const fx=c.export;fx._order=$$('[data-xc]').map(i=>i.dataset.xc);fx.cols=fx._order.filter(k=>$(`[data-xc="${k}"]`).checked);
+ fx.title1=val('x_title1');fx.fy={on:$('#x_fy').checked,start:parseInt(en(val('x_fys')))||2026,n:Math.min(10,parseInt(en(val('x_fyn')))||5)};fx.split=val('x_split');fx.font=val('x_font');fx.bnDigits=$('#x_bnd').checked;fx.sign=$('#x_sign').checked;return u}
+
+// ---- export ----
+function exportView(){const us=BOOT.unions;if(!S.xu||!U(S.xu))S.xu=us[0]&&us[0].id;const u=U(S.xu);if(!u)return '<p class="pad">কোনো ইউনিয়ন নেই</p>';const c=cfgOf(u),fx=c.export;const E=allEntries().filter(e=>e.union===u.id);
+ return `<section class="panel"><h3>এক্সেল / ওয়ার্ড ফাইল</h3><label>ইউনিয়ন<select id="xu">${us.map(x=>`<option value="${x.id}" ${x.id===u.id?'selected':''}>${esc(x.name)}${CL(x.client_id)?' ('+esc(CL(x.client_id).name)+')':''}</option>`).join('')}</select></label>
+ <div class="lab">ওয়ার্ড</div><div class="checks wards">${Array.from({length:u.wards},(_,i)=>{const n=E.filter(e=>e.ward===i+1).length;return `<label class="chk"><input type="checkbox" data-xw="${i+1}" ${n?'checked':''}> ${bn(i+1)} <small>(${bn(n)})</small></label>`}).join('')}</div>
+ <div class="two"><label>ফন্ট<select id="xfont"><option value="unicode" ${fx.font==='unicode'?'selected':''}>ইউনিকোড</option><option value="sutonny" ${fx.font==='sutonny'?'selected':''}>SutonnyMJ (বিজয়)</option></select></label><label>আলাদা শিট/পাতা<select id="xsplit"><option value="ward" ${fx.split==='ward'?'selected':''}>ওয়ার্ড অনুযায়ী</option><option value="village" ${fx.split==='village'?'selected':''}>গ্রাম অনুযায়ী</option><option value="none" ${fx.split==='none'?'selected':''}>সব একসাথে</option></select></label></div>
+ <div class="row">${can('excel')?'<button class="btn big" data-act="xlsx">এক্সেল ডাউনলোড</button>':''}${can('word')?'<button class="btn big ghost" data-act="docx">ওয়ার্ড ডাউনলোড</button>':''}</div><p class="muted small" id="xmsg">এই ইউনিয়নে ${bn(E.length)}টা খানা। কলাম আর শিরোনাম বদলাতে ইউনিয়নের সেটিংয়ে যান।</p></section>
+ <section class="panel"><h3>নমুনা (প্রথম ৫ সারি)</h3><div class="scroll">${previewTable(u,E.sort((a,b)=>a.ward-b.ward||hnum(a.holding)-hnum(b.holding)).slice(0,5))}</div></section>`}
+function cellVal(u,e,k,i,bnd){const d=v=>bnd?bn(v):String(v??'');const w=US(e.by);
+ switch(k){case'serial':return d(i+1);case'holding':return d(e.holding);case'guardian':return e.guardian?(e.guardianType==='স্বামী'?'স্বামী: ':'')+e.guardian:'';case'mobile':return d(e.mobile||'');case'nid':return d(e.nid||'');case'ward':return d(e.ward);
+ case'male':return e.male===''||e.male==null?'':d(e.male);case'female':return e.female===''||e.female==null?'':d(e.female);case'total':return (e.male===''||e.male==null)&&(e.female===''||e.female==null)?'':d((+e.male||0)+(+e.female||0));
+ case'land':return e.land?d(e.land)+' '+(e.landUnit||''):'';case'value':case'tax':case'arrears':return e[k]===''||e[k]==null?'':d(Number(e[k]).toLocaleString('en-IN'));case'feeAmt':return e.feeAmt===''||e.feeAmt==null?'':e.feeAmt===0?'আদায় হয়নি':d(e.feeAmt);case'receipt':return d(e.receipt||'');
+ case'worker':return w?w.name:'';case'date':{const t=new Date(e.at);return d(t.getDate()+'-'+(t.getMonth()+1)+'-'+t.getFullYear())}
+ default:if(k.startsWith('c_'))return d((e.custom||{})[k.slice(2)]||'');return String(e[k]??'')}}
+function colLabel(c,k){if(k.startsWith('c_'))return(c.custom.find(x=>'c_'+x.k===k)||{}).l||k;if(c.fields[k]&&c.fields[k].label)return c.fields[k].label;return(XCOLS.find(x=>x[0]===k)||[])[1]||k}
+function fyCols(c){const f=c.export.fy;if(!f.on)return[];return Array.from({length:f.n},(_,i)=>'অর্থ বছর '+bn(f.start+i)+'-'+bn(String(f.start+i+1).slice(2)))}
+function previewTable(u,E){const c=cfgOf(u),cols=c.export.cols,fy=fyCols(c);return `<table class="prev"><thead><tr>${cols.map(k=>`<th>${esc(colLabel(c,k))}</th>`).join('')}${fy.map(x=>`<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${E.map((e,i)=>`<tr>${cols.map(k=>`<td>${esc(cellVal(u,e,k,i,c.export.bnDigits))}</td>`).join('')}${fy.map(()=>'<td></td>').join('')}</tr>`).join('')||'<tr><td>এখনো কোনো খানা নেই</td></tr>'}</tbody></table>`}
+function buildTables(u,font,split){const c=cfgOf(u);const wards=$$('[data-xw]').filter(i=>i.checked).map(i=>+i.dataset.xw);const E=allEntries().filter(e=>e.union===u.id&&wards.includes(e.ward));
+ const T=font==='sutonny'?s=>CONV.toBijoy(s):s=>s;const cols=c.export.cols,fy=fyCols(c);const g=new Map();
+ E.forEach(e=>{const key=split==='ward'?bn(e.ward)+' নং ওয়ার্ড':split==='village'?bn(e.ward)+' নং ওয়ার্ড - '+(e.village||'গ্রাম নেই'):'সব খানা';if(!g.has(key))g.set(key,[]);g.get(key).push(e)});
+ const groups=[...g.entries()].sort((a,b)=>a[1][0].ward-b[1][0].ward||a[0].localeCompare(b[0])).map(([name,rows])=>{rows.sort((a,b)=>a.ward-b.ward||hnum(a.holding)-hnum(b.holding));const vs=[...new Set(rows.map(r=>r.village))].join(', ');const w=[...new Set(rows.map(r=>r.ward))].map(bn).join(', ');
+  return {name,titles:[T(c.export.title1),T(u.name),T(`গ্রাম/মহল্লাঃ ${vs}    উপজেলাঃ ${u.upazila}    জেলাঃ ${u.district}    ওয়ার্ড নংঃ ${w}`)],head:cols.map(k=>T(colLabel(c,k))).concat(fy.map(T)),rows:rows.map((e,i)=>cols.map(k=>T(cellVal(u,e,k,i,c.export.bnDigits))).concat(fy.map(()=>'')))}});
+ return {count:E.length,groups,T,sign:c.export.sign}}
+const xmlEsc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'');
+const colName=n=>{let s='';n++;while(n){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s};
+async function makeXlsx(data,fontName){const z=new JSZip();const sheets=data.groups;const used=new Set();
+ const sname=n=>{let s=n.replace(/[\[\]:*?\/\\]/g,' ').slice(0,31)||'Sheet';let b=s,i=2;while(used.has(s))s=b.slice(0,28)+' '+i++;used.add(s);return s};
+ z.file('[Content_Types].xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`);
+ z.file('_rels/.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`);
+ z.file('xl/workbook.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s,i)=>`<sheet name="${xmlEsc(sname(s.name))}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`);
+ z.file('xl/_rels/workbook.xml.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`);
+ const fn=xmlEsc(fontName);
+ z.file('xl/styles.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="3"><font><sz val="12"/><name val="${fn}"/></font><font><b/><sz val="15"/><name val="${fn}"/></font><font><b/><sz val="12"/><name val="${fn}"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE3EFE7"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color auto="1"/></left><right style="thin"><color auto="1"/></right><top style="thin"><color auto="1"/></top><bottom style="thin"><color auto="1"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`);
+ sheets.forEach((s,si)=>{const nc=s.head.length;const last=colName(nc-1);const cell=(r,c,v,st)=>`<c r="${colName(c)}${r}" t="inlineStr" s="${st}"><is><t xml:space="preserve">${xmlEsc(v)}</t></is></c>`;
+  let rows='';s.titles.forEach((t,i)=>{rows+=`<row r="${i+1}">${cell(i+1,0,t,i===0?1:4)}</row>`});const hr=s.titles.length+2;
+  rows+=`<row r="${hr}" ht="36" customHeight="1">${s.head.map((h,c)=>cell(hr,c,h,2)).join('')}</row>`;s.rows.forEach((r,i)=>{rows+=`<row r="${hr+1+i}">${r.map((v,c)=>cell(hr+1+i,c,v,3)).join('')}</row>`});
+  const widths=s.head.map((h,c)=>Math.min(40,Math.max(8,h.length*1.1,...s.rows.slice(0,200).map(r=>String(r[c]).length*1.15))));
+  z.file(`xl/worksheets/sheet${si+1}.xml`,`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView workbookViewId="0"><pane ySplit="${hr}" topLeftCell="A${hr+1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w.toFixed(1)}" customWidth="1"/>`).join('')}</cols><sheetData>${rows}</sheetData><mergeCells count="${s.titles.length}">${s.titles.map((_,i)=>`<mergeCell ref="A${i+1}:${last}${i+1}"/>`).join('')}</mergeCells><pageSetup orientation="landscape" paperSize="5"/></worksheet>`)});
+ return z.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
+async function makeDocx(data,fontName){const z=new JSZip();const fn=xmlEsc(fontName);
+ const run=(t,b,sz)=>`<w:r><w:rPr><w:rFonts w:ascii="${fn}" w:hAnsi="${fn}" w:cs="${fn}" w:eastAsia="${fn}"/>${b?'<w:b/><w:bCs/>':''}<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/></w:rPr><w:t xml:space="preserve">${xmlEsc(t)}</w:t></w:r>`;
+ const para=(t,b,sz,al)=>`<w:p><w:pPr><w:spacing w:after="40"/><w:jc w:val="${al||'left'}"/></w:pPr>${run(t,b,sz)}</w:p>`;
+ const tc=(t,b,sz,sh)=>`<w:tc><w:tcPr>${sh?'<w:shd w:val="clear" w:color="auto" w:fill="E3EFE7"/>':''}<w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr><w:spacing w:after="0"/>${b?'<w:jc w:val="center"/>':''}</w:pPr>${run(t,b,sz)}</w:p></w:tc>`;
+ const bd='<w:tblBorders>'+['top','left','bottom','right','insideH','insideV'].map(x=>`<w:${x} w:val="single" w:sz="4" w:space="0" w:color="000000"/>`).join('')+'</w:tblBorders>';
+ let body='';data.groups.forEach((s,gi)=>{if(gi)body+='<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+  body+=para(s.titles[0],1,30,'center')+para(s.titles[1],1,26,'center')+para(s.titles[2],0,22,'left');
+  body+=`<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/>${bd}<w:tblLayout w:type="autofit"/></w:tblPr><w:tr><w:trPr><w:tblHeader/></w:trPr>${s.head.map(h=>tc(h,1,18,1)).join('')}</w:tr>${s.rows.map(r=>`<w:tr><w:trPr><w:cantSplit/></w:trPr>${r.map(v=>tc(v,0,20)).join('')}</w:tr>`).join('')}</w:tbl>`;
+  if(data.sign){body+=para('',0,20)+para('',0,20)+`<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/></w:tblPr><w:tr>${['ওয়ার্ড মেম্বার','সচিব','চেয়ারম্যান'].map(x=>`<w:tc><w:p><w:pPr><w:jc w:val="center"/></w:pPr>${run('_______________________',0,20)}</w:p><w:p><w:pPr><w:jc w:val="center"/></w:pPr>${run(data.T(x),1,22)}</w:p></w:tc>`).join('')}</w:tr></w:tbl>`}});
+ z.file('[Content_Types].xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`);
+ z.file('_rels/.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`);
+ z.file('word/document.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="20160" w:h="12240" w:orient="landscape"/><w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720" w:header="360" w:footer="360" w:gutter="0"/></w:sectPr></w:body></w:document>`);
+ return z.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'})}
+async function doExport(kind){const u=U(S.xu);const font=val('xfont'),split=val('xsplit');const msg=$('#xmsg');
+ if(typeof JSZip==='undefined'){msg.textContent='ফাইল বানানোর অংশ লোড হয়নি। নেট চালু করে পাতা আবার খুলুন।';return}
+ const data=buildTables(u,font,split);if(!data.count){msg.textContent='বাছাই করা ওয়ার্ডে কোনো খানা নেই।';return}
+ const fname=(u.name+' - খানা তালিকা').replace(/[\\/:*?"<>|]/g,' ')+(kind==='xlsx'?'.xlsx':'.docx');msg.textContent='ফাইল তৈরি হচ্ছে…';
+ try{const f=font==='sutonny'?'SutonnyMJ':'Nirmala UI';const blob=kind==='xlsx'?await makeXlsx(data,f):await makeDocx(data,f);
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fname;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);msg.textContent=bn(data.count)+'টা খানার ফাইল নামানো হয়েছে: '+fname}
+ catch(e){msg.textContent='ফাইল বানাতে সমস্যা: '+e.message}}
+function fontView(){return `<section class="panel"><h3>ইউনিকোড ⇄ SutonnyMJ (বিজয়)</h3><p class="muted small">বিজয়ে লেখা লেখা বা অ্যাপের ইউনিকোড লেখা বসিয়ে এক চাপে রূপান্তর করুন।</p>
+ <div class="two conv"><label>ইউনিকোড<textarea id="cv_u" rows="8" placeholder="যেমন: মোঃ আব্দুর রহমান">${esc(ls.get('kh_cvu')||'')}</textarea></label><label>SutonnyMJ / বিজয়<textarea id="cv_b" rows="8" placeholder="যেমন: ‡gvt Avãyi ingvb">${esc(ls.get('kh_cvb')||'')}</textarea></label></div>
+ <div class="row"><button class="btn" data-act="toB">ইউনিকোড → বিজয়</button><button class="btn" data-act="toU">বিজয় → ইউনিকোড</button><button class="btn ghost" data-act="cpU">ইউনিকোড কপি</button><button class="btn ghost" data-act="cpB">বিজয় কপি</button></div></section>`}
+
+// ================= menu / profile =================
+let installEvt=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e});
+function menuView(){const m=me();return `<h3>${esc(m.name)}</h3><p class="muted">${ROLE[m.role]} · আইডি: ${esc(m.login)}</p><div class="menu">
+ <button class="btn ghost wide" data-act="pwOpen">পাসওয়ার্ড বদলান</button>${installEvt?'<button class="btn ghost wide" data-act="install">ফোনে অ্যাপ হিসেবে ইনস্টল করুন</button>':''}<button class="btn ghost wide" data-act="syncNow">এখনই হালনাগাদ করুন</button><button class="btn red wide" data-act="logout">বের হন (লগআউট)</button><button class="btn ghost wide" data-act="closeModal">বন্ধ করুন</button></div>`}
+function pwView(){return `<h3>পাসওয়ার্ড বদলান</h3><form id="pwForm"><label>পুরনো পাসওয়ার্ড<input id="pw_old" type="password" autocomplete="current-password" required></label><label>নতুন পাসওয়ার্ড<input id="pw_new" type="password" autocomplete="new-password" required></label><label>নতুন পাসওয়ার্ড আবার<input id="pw_new2" type="password" autocomplete="new-password" required></label><p class="err" id="pw_err"></p><div class="row end"><button type="button" class="btn ghost" data-act="closeModal">বাতিল</button><button class="btn" type="submit" id="pw_btn">বদলান</button></div></form>`}
+
+// ================= render =================
+function render(){S.dirty=false;renderTop();const a=$('#app');
+ if(!SES){a.innerHTML=loginView();return}
+ if(!BOOT){a.innerHTML='<p class="pad">তথ্য আনা হচ্ছে…</p>';return}
+ if(S.view==='entry'){a.innerHTML=entryView();renderMini();return}
+ if(me().role==='worker'){a.innerHTML=workerHome();return}
+ const v={dash:dashView,data:dataView,clients:clientsView,unions:unionsView,users:usersView,export:exportView,font:fontView};
+ const tabs=tabsHTML();a.innerHTML=`<div class="adm">${tabs}<div class="tabbody">${(v[S.tab]||dashView)()}</div></div>`}
+
+// ================= events =================
+document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-act]');if(!b||!b.dataset.act)return;const A=b.dataset.act;const m=me();
+ switch(A){
+ case'eye':{const i=$('#'+b.dataset.for);i.type=i.type==='password'?'text':'password';b.textContent=i.type==='password'?'দেখুন':'লুকান';break}
+ case'menu':modal(menuView());break;
+ case'pwOpen':modal(pwView());break;
+ case'install':if(installEvt){installEvt.prompt();installEvt=null}closeModal();break;
+ case'logout':closeModal();if(pendingCount())return modal(`<h3>এখন বের হওয়া যাবে না</h3><p>${bn(pendingCount())}টা এন্ট্রি এখনো অফিসে পাঠানো হয়নি। বের হলে এগুলো হারিয়ে যেতে পারে। নেট চালু করে "এখনই হালনাগাদ" চাপুন, সব পাঠানো হলে বের হন।</p><div class="row end"><button class="btn" data-act="syncNow">এখনই পাঠান</button><button class="btn ghost" data-act="closeModal">ঠিক আছে</button></div>`);
+  ask('বের হতে চান?','হ্যাঁ, বের হন',async()=>{try{await rpc('logout',{p_token:SES.token})}catch(e){}SES=null;BOOT=null;ls.set('kh_session',null);clearInterval(syncTimer);render()},'আবার ঢুকতে ইউজার আইডি আর পাসওয়ার্ড লাগবে।');break;
+ case'syncNow':closeModal();if(!S.online&&!navigator.onLine)toast('নেট নেই। নেট পেলে নিজেই যাবে।');await sync(true);break;
+ case'askYes':{const cb=askCb;askCb=null;closeModal();cb&&cb();break}
+ case'closeModal':closeModal();break;
+ case'ward':S.ward=+b.dataset.w;render();break;
+ case'wtab':S.wtab=b.dataset.t;render();break;
+ case'newEntry':S.view='entry';S.editId=null;S.flash=null;render();scrollTo(0,0);break;
+ case'officeNew':{const us=scopeUnions();S.formUnion=S.filter.union||(us[0]&&us[0].id);S.formWard=+S.filter.ward||1;S.view='entry';S.editId=null;render();scrollTo(0,0);break}
+ case'editEntry':{const e=allEntries().find(x=>x.id===b.dataset.id);if(!e||!canEdit(e))return;S.formUnion=e.union;S.view='entry';S.editId=e.id;S.flash=null;render();scrollTo(0,0);break}
+ case'back':S.view='home';S.editId=null;S.dupOK='';S.flash=null;render();break;
+ case'sheet':modal(sheetView());break;
+ case'delEntry':ask('এই খানার তথ্য মুছে ফেলবেন?','মুছে ফেলুন',async()=>{const id=b.dataset.id;try{if(OUT.has(id)&&!ENT.has(id)){OUT.delete(id);await idbDel('outbox',[id])}else{await rpc('entry_delete',{p_token:SES.token,p_id:id});OUT.delete(id);await idbDel('outbox',[id])}S.view='home';S.editId=null;toast('মুছে ফেলা হয়েছে');await sync()}catch(e){toast(errText(e),'bad')}});break;
+ case'prefix':{const i=$('#'+b.dataset.for);const p=b.dataset.p+' ';i.value=p+i.value.replace(/^(মোঃ|মোসাঃ|মৃত|মরহুমা|মরহুম|শ্রীমতি|শ্রী|বেগম)\s*/,'');i.focus();break}
+ case'ditto':{const l=allEntries().filter(x=>x.by===m.id).sort((a,b)=>b.at-a.at)[0];if(!l)return;const k=b.dataset.k;$('#f_'+k).value=l[k]||'';if(k==='guardian'){const r=document.querySelector(`input[name="f_gtype"][value="${l.guardianType||'পিতা'}"]`);if(r)r.checked=true}toast('আগের খানা থেকে বসানো হয়েছে');break}
+ case'tab':S.tab=b.dataset.t;S.unionEdit=null;S.client=null;S.page=0;render();scrollTo(0,0);break;
+ case'page':S.page=+b.dataset.p;render();scrollTo(0,0);break;
+ case'clientOpen':S.client=b.dataset.id;render();scrollTo(0,0);break;
+ case'clientBack':S.client=null;render();break;
+ case'clientNew':case'clientEdit':{const c=A==='clientEdit'?CL(b.dataset.id):{};modal(`<h3>${c.id?'ক্লায়েন্ট সম্পাদনা':'নতুন ক্লায়েন্ট'}</h3><form id="clientForm"><input type="hidden" id="cl_id" value="${esc(c.id||'')}"><label>নাম<input id="cl_name" value="${esc(c.name||'')}" required></label><label>মোবাইল<input id="cl_phone" inputmode="tel" value="${esc(c.phone||'')}"></label><label>নোট<input id="cl_note" value="${esc(c.note||'')}"></label>${c.id?`<label class="chk"><input type="checkbox" id="cl_active" ${c.active?'checked':''}> চালু আছে</label>`:''}<p class="err" id="cl_err"></p><div class="row end"><button type="button" class="btn ghost" data-act="closeModal">বাতিল</button><button class="btn" type="submit">সেভ</button></div></form>`);break}
+ case'unionNew':S.unionEdit={id:'',client_id:b.dataset.c||'',name:'',upazila:'',district:'',wards:9,config:newConfig()};render();scrollTo(0,0);break;
+ case'unionEdit':{const u=U(b.dataset.id);S.unionEdit=JSON.parse(JSON.stringify(Object.assign({},u,{config:cfgOf(u)})));render();scrollTo(0,0);break}
+ case'unionBack':S.unionEdit=null;render();break;
+ case'cAdd':collectUnion();S.unionEdit.config.custom.push({k:uuid().slice(0,8),l:'নতুন ঘর',t:'text',req:false});render();break;
+ case'cDel':collectUnion();S.unionEdit.config.custom.splice(+b.dataset.i,1);render();break;
+ case'xUp':case'xDown':{collectUnion();const fx=S.unionEdit.config.export,o=fx._order;const i=o.indexOf(b.dataset.k),j=A==='xUp'?i-1:i+1;if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];fx.cols=o.filter(k=>fx.cols.includes(k));render();break}
+ case'unionSave':{const u=collectUnion();if(!u.name)return toast('ইউনিয়নের নাম লিখুন','bad');if(!u.district)return toast('জেলা বাছাই করুন','bad');if(m.role==='admin'&&!u.client_id)return toast('ক্লায়েন্ট বাছাই করুন','bad');
+  const cfg=JSON.parse(JSON.stringify(u.config));delete cfg.export._order;b.disabled=true;
+  try{await rpc('union_save',{p_token:SES.token,p:{id:u.id||'',client_id:u.client_id,name:u.name,upazila:u.upazila,district:u.district,wards:u.wards,config:cfg}});toast('সেভ হয়েছে। মাঠকর্মীর ফোনে নতুন ফর্ম চলে যাবে।','good');S.client=u.client_id||S.client;S.unionEdit=null;await sync(true);render()}catch(e){toast(errText(e),'bad');b.disabled=false}break}
+ case'unionPreview':{const u=collectUnion();const saveV=S.view;modal(`<h3>মাঠকর্মী যা দেখবে</h3><div class="phone">${formHTML(Object.assign({},u),null,true)}</div><div class="row end"><button class="btn" data-act="closeModal">ঠিক আছে</button></div>`);S.view=saveV;break}
+ case'userNew':modal(userForm({role:b.dataset.r,client_id:b.dataset.c||S.client||'',wards:[],unions:[],perms:b.dataset.r==='supervisor'?{view:1,chart:1,excel:1,word:1,workers:1}:{editOwn:1,wardList:1}}));break;
+ case'userEdit':modal(userForm(US(b.dataset.id)));break;
+ case'userToggle':{const x=US(b.dataset.id);const go=async()=>{try{await rpc('user_set_active',{p_token:SES.token,p_id:x.id,p_active:!x.active});toast(x.active?'বন্ধ করা হয়েছে':'চালু করা হয়েছে','good');await sync(true)}catch(e){toast(errText(e),'bad')}};
+  if(x.active)ask(x.name+'-এর অ্যাকাউন্ট বন্ধ করবেন?','বন্ধ করুন',go,'সে আর লগইন বা নতুন এন্ট্রি করতে পারবে না। ফোনে জমা থাকা এন্ট্রি নেট পেলে চলে আসবে।');else go();break}
+ case'xlsx':doExport('xlsx');break;case'docx':doExport('docx');break;
+ case'toB':$('#cv_b').value=CONV.toBijoy($('#cv_u').value);ls.set('kh_cvb',$('#cv_b').value);break;
+ case'toU':$('#cv_u').value=CONV.toUni($('#cv_b').value);ls.set('kh_cvu',$('#cv_u').value);break;
+ case'cpU':case'cpB':try{await navigator.clipboard.writeText($(A==='cpU'?'#cv_u':'#cv_b').value);toast('কপি হয়েছে','good')}catch(e){toast('কপি হয়নি, নিজে সিলেক্ট করে কপি করুন','bad')}break;
+ }});
+document.addEventListener('submit',async ev=>{ev.preventDefault();const f=ev.target;
+ if(f.id==='loginForm')doLogin();
+ else if(f.id==='entryForm')submitEntry();
+ else if(f.id==='userForm')saveUser();
+ else if(f.id==='pwForm'){const n=val('pw_new');if(n!==val('pw_new2'))return $('#pw_err').textContent='দুইবার একই পাসওয়ার্ড দিন';
+  try{await rpc('change_password',{p_token:SES.token,p_old:$('#pw_old').value,p_new:n});closeModal();toast('পাসওয়ার্ড বদলানো হয়েছে','good')}catch(e){$('#pw_err').textContent=errText(e)}}
+ else if(f.id==='clientForm'){const p={id:val('cl_id'),name:val('cl_name'),phone:en(val('cl_phone')),note:val('cl_note')};if($('#cl_active'))p.active=$('#cl_active').checked;if(!p.name)return $('#cl_err').textContent='নাম লিখুন';
+  try{const r=await rpc('client_save',{p_token:SES.token,p});closeModal();toast('সেভ হয়েছে','good');S.client=r.id;await sync(true);render()}catch(e){$('#cl_err').textContent=errText(e)}}});
+document.addEventListener('input',ev=>{const t=ev.target;
+ if(t.id==='f_male'||t.id==='f_female'){$('#f_total').textContent=bn((+num(val('f_male'))||0)+(+num(val('f_female'))||0))}
+ if(t.id==='f_holding'){const u=formUnion();const d=allEntries().find(x=>x.id!==val('f_id')&&x.union===u.id&&x.ward===+val('f_ward')&&en(x.holding)===en(t.value.trim()));$('#dupHint').textContent=d?'এই নম্বর আগে আছে: '+d.owner:''}
+ if(t.id==='f_village'){$$('input[name="f_vpick"]').forEach(r=>r.checked=r.value===t.value.trim())}
+ if(t.closest&&t.closest('.fld.bad'))t.closest('.fld.bad').classList.remove('bad');
+ const keep=id=>{const n=$('#'+id);if(n){n.focus();const L=n.value.length;n.setSelectionRange(L,L)}};
+ if(t.id==='wq'){S.wq=t.value;render();keep('wq')}
+ if(t.id==='flt_q'){S.filter.q=t.value;S.page=0;render();keep('flt_q')}
+ if(t.id==='flt_user'){S.userQ=t.value;render();keep('flt_user')}
+ if(t.id==='cv_u')ls.set('kh_cvu',t.value);if(t.id==='cv_b')ls.set('kh_cvb',t.value)});
+document.addEventListener('change',async ev=>{const t=ev.target;
+ if(t.name==='f_vpick'){$('#f_village').value=t.value;const fl=t.closest('.fld.bad');fl&&fl.classList.remove('bad')}
+ if(t.type==='radio'&&t.closest('.fld.bad'))t.closest('.fld.bad').classList.remove('bad');
+ if(t.id==='f_ward'&&!val('f_id')){S.ward=+t.value;S.formWard=+t.value;const keepOwner=val('f_owner');render();if($('#f_owner'))$('#f_owner').value=keepOwner}
+ if(t.id&&t.id.startsWith('flt_')&&!['flt_q','flt_user'].includes(t.id)){if(t.id==='flt_role')S.userRole=t.value;else S.filter[t.id.slice(4)]=t.value;S.page=0;if(t.id==='flt_client'){S.filter.union='';S.filter.worker=''}if(t.id==='flt_union')S.filter.village='';render()}
+ if(t.id==='xu'){S.xu=t.value;render()}
+ if(t.id==='us_client'){const r=val('us_role');const us=BOOT.unions.filter(u=>u.client_id===t.value);if(r==='supervisor')$('#us_unions').innerHTML=us.map(u=>`<label class="chk"><input type="checkbox" data-uu="${u.id}"> ${esc(u.name)}</label>`).join('')||'<p class="muted small">এই ক্লায়েন্টের ইউনিয়ন নেই</p>';if(r==='worker'){$('#us_union').innerHTML=us.map(u=>`<option value="${u.id}">${esc(u.name)}</option>`).join('');$('#us_wards').innerHTML=wardChecks(us[0],[])}}
+ if(t.id==='us_union'){$('#us_wards').innerHTML=wardChecks(U(t.value),[])}
+ if(t.id==='f_photo'&&t.files[0]){try{const d=await resizePhoto(t.files[0]);$('#f_photoData').value=d;const p=$('#f_photoPrev');p.src=d;p.hidden=false;toast('ছবি যোগ হয়েছে','good')}catch(e){toast('ছবি নেওয়া যায়নি','bad')}}});
+document.addEventListener('focusout',()=>setTimeout(()=>{if(S.dirty&&S.view!=='entry'&&!$('#modal').classList.contains('open')){const a=document.activeElement;if(!(a&&a.closest&&a.closest('#app')&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)))render()}},200));
+
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+(async()=>{idb=await idbOpen();if(SES){await loadLocal();render();schedule();sync(true)}else render()})();
+}
