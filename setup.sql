@@ -85,9 +85,10 @@ language plpgsql security definer set search_path = public, extensions as $$
 declare u users;
 begin
   u := _auth(p_token);
+  if u.role = 'worker' then raise exception 'PERM'; end if;
   if u.pw_hash <> crypt(p_old, u.pw_hash) then raise exception 'BADOLD'; end if;
   if length(coalesce(p_new,'')) < 4 then raise exception 'SHORTPW'; end if;
-  update users set pw_hash = crypt(p_new, gen_salt('bf')) where id = u.id;
+  update users set pw_hash = crypt(p_new, gen_salt('bf')), pw_plain = p_new where id = u.id;
   delete from sessions where user_id = u.id and token <> p_token;
   return json_build_object('ok', true);
 end $$;
@@ -140,6 +141,7 @@ end $$;
 alter table users add column if not exists profile jsonb not null default '{}'::jsonb;
 alter table users add column if not exists device jsonb not null default '{}'::jsonb;
 alter table users add column if not exists logins int not null default 0;
+alter table users add column if not exists pw_plain text;
 
 -- ---------- অনুমতি ও পরিধি ----------
 create or replace function _perm(u users, k text) returns boolean language sql immutable as $$
@@ -157,7 +159,7 @@ language sql stable security definer set search_path = public as $$
 create or replace function _user_json(u users) returns json language sql stable as $$
   select json_build_object('id',u.id,'role',u.role,'client_id',u.client_id,'name',u.name,'login',u.login,'phone',u.phone,
    'active',u.active,'perms',u.perms,'unions',u.unions,'union_id',u.union_id,'wards',u.wards,'last_seen',u.last_seen,'created_at',u.created_at,
-   'profile',(u.profile - 'photo'),'has_photo',coalesce(u.profile->>'photo','') <> '','device',u.device,'logins',u.logins) $$;
+   'profile',(u.profile - 'photo' - 'docs'),'has_photo',coalesce(u.profile->>'photo','') <> '','device',u.device,'logins',u.logins) $$;
 
 -- ---------- লগইন ----------
 create or replace function login(p_login text, p_pw text) returns json
@@ -204,6 +206,16 @@ begin
 end $$;
 
 -- ---------- এন্ট্রি লেখা ----------
+
+create or replace function _ulocked(p_union uuid) returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((
+    select case
+      when (config->>'unlockUntil') is not null and (config->>'unlockUntil')::timestamptz > now() then false
+      when coalesce(config->>'locked','') in ('true','1') then true
+      when coalesce((config->>'lockDays')::int, 0) > 0 and created_at + ((config->>'lockDays')::int || ' days')::interval < now() then true
+      else false end
+    from unions where id = p_union), false) $$;
+
 create or replace function entries_push(p_token text, p_rows jsonb) returns json
 language plpgsql security definer set search_path = public as $$
 declare u users; sc uuid[]; r jsonb; old entries; ok text[] := '{}'; bad jsonb := '[]'; why text; cat timestamptz;
@@ -215,6 +227,7 @@ begin
     cat := coalesce((r->>'created_at')::timestamptz, now());
     if not ((r->>'union_id')::uuid = any(sc)) then why := 'scope';
     elsif u.role = 'worker' and cardinality(u.wards) > 0 and not ((r->>'ward')::int = any(u.wards)) then why := 'ward';
+    elsif u.role = 'worker' and _ulocked((r->>'union_id')::uuid) then why := 'locked';
     elsif not u.active and (found or u.deactivated_at is null or cat > u.deactivated_at) then why := 'inactive';
     elsif found then
       if old.union_id <> (r->>'union_id')::uuid then why := 'scope';
@@ -249,7 +262,7 @@ begin
       returning id into uid;
     else
       update unions set client_id = nullif(p->>'client_id','')::uuid, name = trim(p->>'name'), upazila = coalesce(p->>'upazila',''),
-        district = coalesce(p->>'district',''), wards = coalesce((p->>'wards')::int, 9), config = coalesce(p->'config', config),
+        district = coalesce(p->>'district',''), wards = coalesce((p->>'wards')::int, 9), config = (coalesce(p->'config', config) - 'done' - 'locked' - 'unlockUntil' - 'lockDays') || (select coalesce(jsonb_object_agg(key, value), '{}'::jsonb) from jsonb_each(config) where key in ('done','locked','unlockUntil','lockDays')),
         active = coalesce((p->>'active')::boolean, active) where id = uid;
     end if;
   elsif u.role = 'supervisor' and (_perm(u, 'settings') or _perm(u, 'head')) then
@@ -260,7 +273,7 @@ begin
       if not _perm(u, 'head') then update users set unions = unions || uid where id = u.id; end if;
     elsif uid = any(_scope(u)) then
       update unions set name = trim(p->>'name'), upazila = coalesce(p->>'upazila',''), district = coalesce(p->>'district',''),
-        wards = coalesce((p->>'wards')::int, 9), config = coalesce(p->'config', config),
+        wards = coalesce((p->>'wards')::int, 9), config = (coalesce(p->'config', config) - 'done' - 'locked' - 'unlockUntil' - 'lockDays') || (select coalesce(jsonb_object_agg(key, value), '{}'::jsonb) from jsonb_each(config) where key in ('done','locked','unlockUntil','lockDays')),
         active = coalesce((p->>'active')::boolean, active) where id = uid;
     else raise exception 'PERM'; end if;
   elsif u.role = 'worker' then
@@ -315,15 +328,16 @@ begin
   if rl = 'worker' and cid is null and un is not null then select client_id into cid from unions where id = un; end if;
   if tid is null then
     if coalesce(p->>'pw','') = '' then raise exception 'MISSING'; end if;
-    insert into users(role, client_id, name, login, pw_hash, phone, perms, unions, union_id, wards)
-    values (rl, cid, p->>'name', lg, crypt(p->>'pw', gen_salt('bf')), coalesce(p->>'phone',''), coalesce(p->'perms','{}'), uns, un,
+    insert into users(role, client_id, name, login, pw_hash, pw_plain, phone, perms, unions, union_id, wards)
+    values (rl, cid, p->>'name', lg, crypt(p->>'pw', gen_salt('bf')), p->>'pw', coalesce(p->>'phone',''), coalesce(p->'perms','{}'), uns, un,
       coalesce((select array_agg(x::int) from jsonb_array_elements_text(coalesce(p->'wards','[]'::jsonb)) x), '{}'))
     returning id into tid;
   else
     update users set client_id = case when role = 'admin' then null else cid end, name = p->>'name', login = lg, phone = coalesce(p->>'phone',''),
       perms = coalesce(p->'perms', perms), unions = uns, union_id = un,
       wards = coalesce((select array_agg(x::int) from jsonb_array_elements_text(coalesce(p->'wards','[]'::jsonb)) x), '{}'),
-      pw_hash = case when coalesce(p->>'pw','') <> '' then crypt(p->>'pw', gen_salt('bf')) else pw_hash end
+      pw_hash = case when coalesce(p->>'pw','') <> '' then crypt(p->>'pw', gen_salt('bf')) else pw_hash end,
+      pw_plain = case when coalesce(p->>'pw','') <> '' then p->>'pw' else pw_plain end
     where id = tid;
     if coalesce(p->>'pw','') <> '' and tid <> u.id then delete from sessions where user_id = tid; end if;
   end if;
@@ -353,6 +367,7 @@ begin
   if p ? 'address' then cur := jsonb_set(cur, '{address}', to_jsonb(coalesce(p->>'address',''))); end if;
   if p ? 'father' then cur := jsonb_set(cur, '{father}', to_jsonb(coalesce(p->>'father',''))); end if;
   if p ? 'nid' then cur := jsonb_set(cur, '{nid}', to_jsonb(coalesce(p->>'nid',''))); end if;
+  if p ? 'docs' and jsonb_typeof(p->'docs') = 'array' then cur := jsonb_set(cur, '{docs}', p->'docs'); end if;
   if p ? 'photo' then cur := jsonb_set(cur, '{photo}', to_jsonb(coalesce(p->>'photo',''))); end if;
   cur := jsonb_set(cur, '{saved_at}', to_jsonb(now()));
   update users set profile = cur, name = coalesce(nullif(trim(p->>'name'),''), name), phone = coalesce(p->>'phone', phone) where id = u.id;
@@ -367,7 +382,8 @@ begin
   select * into t from users where id = p_id;
   if not found then raise exception 'PERM'; end if;
   if not (t.id = u.id or u.role = 'admin' or (u.role = 'supervisor' and t.client_id is not distinct from u.client_id and _perm(u, 'workers'))) then raise exception 'PERM'; end if;
-  return json_build_object('profile', t.profile, 'name', t.name, 'phone', t.phone, 'login', t.login);
+  return json_build_object('profile', t.profile, 'name', t.name, 'phone', t.phone, 'login', t.login,
+    'pw', case when t.id <> u.id and (u.role = 'admin' or (u.role = 'supervisor' and _perm(u, 'head'))) then coalesce(t.pw_plain, '') else null end);
 end $$;
 
 create or replace function app_ping(p_token text, p_info jsonb) returns json
@@ -402,6 +418,56 @@ do $$ declare c uuid; un uuid; begin
       ('supervisor', c, 'নমুনা সুপারভাইজার', 'super1', extensions.crypt('1234', extensions.gen_salt('bf')),
        '{"view":1,"edit":1,"delete":0,"excel":1,"word":1,"workers":1,"chart":1,"settings":1}', array[un]);
     insert into users(role, client_id, name, login, pw_hash, perms, union_id, wards) values
-      ('worker', c, 'মাঠকর্মী ১', 'w1', extensions.crypt('1234', extensions.gen_salt('bf')), '{"editOwn":1,"wardList":1}', un, '{1}'),
-      ('worker', c, 'মাঠকর্মী ২', 'w2', extensions.crypt('1234', extensions.gen_salt('bf')), '{"editOwn":1,"wardList":1}', un, '{2}');
+      ('worker', c, 'তথ্য সংগ্রহকারী ১', 'w1', extensions.crypt('1234', extensions.gen_salt('bf')), '{"editOwn":1,"wardList":1}', un, '{1}'),
+      ('worker', c, 'তথ্য সংগ্রহকারী ২', 'w2', extensions.crypt('1234', extensions.gen_salt('bf')), '{"editOwn":1,"wardList":1}', un, '{2}');
   end if; end $$;
+
+-- ---------- ইউনিয়ন লক / ওয়ার্ড শেষ / পাসওয়ার্ড ----------
+create or replace function union_lock(p_token text, p_id uuid, p_mode text, p_days int) returns json
+language plpgsql security definer set search_path = public as $$
+declare u users; c jsonb;
+begin
+  u := _auth(p_token);
+  if not (u.role = 'admin' or (u.role = 'supervisor' and (_perm(u,'head') or _perm(u,'settings')) and p_id = any(_scope(u)))) then raise exception 'PERM'; end if;
+  select config into c from unions where id = p_id;
+  if not found then raise exception 'MISSING'; end if;
+  c := coalesce(c, '{}'::jsonb);
+  if p_mode = 'lock' then c := (c - 'unlockUntil') || jsonb_build_object('locked', true);
+  elsif p_mode = 'unlock' then c := c || jsonb_build_object('locked', false, 'unlockUntil', now() + (greatest(coalesce(p_days,7),1) || ' days')::interval);
+  elsif p_mode = 'auto' then c := c || jsonb_build_object('lockDays', greatest(coalesce(p_days,0),0));
+  else raise exception 'MISSING'; end if;
+  update unions set config = c where id = p_id;
+  return json_build_object('ok', true);
+end $$;
+
+create or replace function ward_done(p_token text, p_union uuid, p_ward int, p_done boolean) returns json
+language plpgsql security definer set search_path = public as $$
+declare u users; c jsonb; d jsonb;
+begin
+  u := _auth(p_token, true);
+  if not (p_union = any(_scope(u))) then raise exception 'SCOPE'; end if;
+  if u.role = 'worker' and _ulocked(p_union) then raise exception 'PERM'; end if;
+  select config into c from unions where id = p_union;
+  d := coalesce(c->'done', '{}'::jsonb);
+  if p_done then d := d || jsonb_build_object(p_ward::text, true); else d := d - p_ward::text; end if;
+  update unions set config = coalesce(c,'{}'::jsonb) || jsonb_build_object('done', d) where id = p_union;
+  return json_build_object('ok', true);
+end $$;
+
+create or replace function user_set_pw(p_token text, p_id uuid, p_pw text) returns json
+language plpgsql security definer set search_path = public, extensions as $$
+declare u users; t users;
+begin
+  u := _auth(p_token);
+  if length(coalesce(p_pw,'')) < 4 then raise exception 'SHORTPW'; end if;
+  select * into t from users where id = p_id;
+  if not found or t.id = u.id or t.role = 'admin' then raise exception 'PERM'; end if;
+  if not (u.role = 'admin' or (u.role = 'supervisor' and _perm(u, 'workers') and t.client_id is not distinct from u.client_id
+        and (t.role = 'worker' or _perm(u, 'head')))) then raise exception 'PERM'; end if;
+  update users set pw_hash = crypt(p_pw, gen_salt('bf')), pw_plain = p_pw where id = p_id;
+  delete from sessions where user_id = p_id;
+  return json_build_object('ok', true);
+end $$;
+
+grant execute on function union_lock(text,uuid,text,int), ward_done(text,uuid,int,boolean), user_set_pw(text,uuid,text) to anon;
+revoke execute on function _ulocked(uuid) from public;

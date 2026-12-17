@@ -154,7 +154,7 @@ html{-webkit-text-size-adjust:100%;max-width:100%;overflow-x:hidden}
 .actions.stickyb .big{min-height:58px;font-size:20px}
 .side{display:none}
 .cgroup{margin-bottom:22px}.chead{background:var(--g);color:#fff;border-radius:14px;padding:12px 16px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.chead h2{margin:0;color:#fff}.chead small{opacity:.9;font-size:14px}.inv2{color:#fff;border-color:#ffffffaa}
-/* ফোনে মাঠকর্মীর জন্য বড় লেখা ও বড় বোতাম */
+/* ফোনে তথ্য সংগ্রহকারীর জন্য বড় লেখা ও বড় বোতাম */
 body{font-size:17px}
 .r-worker{font-size:18px}
 .r-worker input,.r-worker select,.r-worker textarea{font-size:19px;min-height:56px;border-radius:12px}
@@ -217,6 +217,29 @@ table.reg th{background:#eaf3ee;text-align:center;font-weight:600}table.reg td.c
 .headchk{background:color-mix(in srgb,var(--red) 12%,transparent);border-radius:8px;padding:4px 8px}
 .vgrid{display:grid;gap:0 12px;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
 @media print{.nop,#top,.tabs{display:none!important}}
+
+/* ---- v5 colour & polish ---- */
+#top{background:linear-gradient(135deg,#006a4e 0%,#0a8a63 55%,#1796a6 100%)}
+.tabs{background:linear-gradient(135deg,#006a4e 0%,#0a8a63 55%,#1796a6 100%)}
+.tabs button.on{box-shadow:inset 0 3px 0 #f5a623}
+.kpis div,.stats3 div{border-top:4px solid #0a8a63;background:color-mix(in srgb,#0a8a63 9%,var(--card))}
+.kpis div:nth-child(2),.stats3 div:nth-child(2){border-top-color:#f5a623;background:color-mix(in srgb,#f5a623 13%,var(--card))}.kpis div:nth-child(2) b,.stats3 div:nth-child(2) b{color:#b36b00}
+.kpis div:nth-child(3),.stats3 div:nth-child(3){border-top-color:#7c5cff;background:color-mix(in srgb,#7c5cff 10%,var(--card))}.kpis div:nth-child(3) b,.stats3 div:nth-child(3) b{color:#5b3fd6}
+.kpis div:nth-child(4){border-top-color:#e0322b;background:color-mix(in srgb,#e0322b 9%,var(--card))}.kpis div:nth-child(4) b{color:#c0241d}
+.panel{border-top:4px solid #0a8a63}.panel:nth-of-type(3n+2){border-top-color:#f5a623}.panel:nth-of-type(3n+3){border-top-color:#7c5cff}
+.panel.lockp{border-top-color:#e0322b}
+.whead{background:linear-gradient(160deg,#006a4e,#0a8a63 60%,#1796a6)}
+.wardchips button.dn{background:#d9f3e6;color:#04553e;border-color:#0a8a63}.wardchips button.on.dn{background:#fff}
+.btn.blue{background:#2563eb;border-color:#2563eb}.btn.wide{width:100%;margin:8px 0}.btn.blue.ghost,.btn.ghost.wide{background:transparent}
+.kcards{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0}.kcards div{text-align:center;border-radius:14px;padding:10px;background:color-mix(in srgb,#0a8a63 10%,var(--card));border-top:4px solid #0a8a63}.kcards div:nth-child(2){background:color-mix(in srgb,#f5a623 14%,var(--card));border-top-color:#f5a623}
+.kcards b{display:block;font-size:30px;color:var(--gd)}.statres{font-size:19px;background:color-mix(in srgb,#7c5cff 10%,var(--card));padding:10px 12px;border-radius:12px}
+.daylist{max-height:220px;overflow:auto}
+.docs{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin:8px 0}.doc{margin:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}.doc img{width:100%;height:90px;object-fit:cover;display:block}.doc figcaption{font-size:13px;padding:4px 6px}
+.cred{background:color-mix(in srgb,#f5a623 12%,var(--card));border:1.5px dashed #f5a623;border-radius:12px;padding:10px 12px;margin:12px 0}.cred h4{margin:0 0 4px}.cred p{margin:2px 0}
+.mrow:nth-child(1) i{background:#e0f2ff}.mrow:nth-child(2) i{background:#fff0d6}.mrow:nth-child(3) i{background:#efeaff}.mrow:nth-child(4) i{background:#d9f3e6}.mrow:nth-child(5) i{background:#ffe3e1}.mrow i{border-radius:12px;padding:4px 0}
+.tabs button[data-t=dash]::before{content:'📊 '}.tabs button[data-t=data]::before{content:'📋 '}.tabs button[data-t=clients]::before{content:'🏢 '}.tabs button[data-t=mine]::before{content:'🏢 '}.tabs button[data-t=unions]::before{content:'🏛 '}.tabs button[data-t=users]::before{content:'👥 '}.tabs button[data-t=export]::before{content:'📥 '}.tabs button[data-t=usage]::before{content:'📱 '}.tabs button[data-t=font]::before{content:'🔤 '}
+.sync{font-size:17px;min-height:48px}.sync small{font-size:14px;font-weight:600;opacity:.95}
+.ecard{border-left:5px solid #0a8a63}.ecard.pend{border-left-color:#f5a623}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head><body>
