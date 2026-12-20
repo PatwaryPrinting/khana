@@ -471,3 +471,82 @@ end $$;
 
 grant execute on function union_lock(text,uuid,text,int), ward_done(text,uuid,int,boolean), user_set_pw(text,uuid,text) to anon;
 revoke execute on function _ulocked(uuid) from public;
+
+-- ============================================================
+-- v6 আপডেট: ক্লায়েন্টের ইমেইল, ক্লায়েন্ট ডিলিট, নিজের আইডি/পাসওয়ার্ড বদল
+-- ============================================================
+alter table clients add column if not exists email text default '';
+
+create or replace function client_save(p_token text, p jsonb) returns json
+language plpgsql security definer set search_path = public as $$
+declare u users; cid uuid;
+begin
+  u := _auth(p_token);
+  if u.role <> 'admin' then raise exception 'PERM'; end if;
+  cid := nullif(p->>'id','')::uuid;
+  if cid is null then
+    insert into clients(name, phone, email, note) values (p->>'name', coalesce(p->>'phone',''), coalesce(p->>'email',''), coalesce(p->>'note','')) returning id into cid;
+  else
+    update clients set name = p->>'name', phone = coalesce(p->>'phone',''), email = coalesce(p->>'email', email, ''), note = coalesce(p->>'note',''),
+      active = coalesce((p->>'active')::boolean, active) where id = cid;
+  end if;
+  return json_build_object('id', cid);
+end $$;
+
+-- ক্লায়েন্ট পুরোপুরি মুছে ফেলা (শুধু অ্যাডমিন): তার ইউনিয়ন, খানা, ব্যবহারকারী সব
+create or replace function client_delete(p_token text, p_id uuid) returns json
+language plpgsql security definer set search_path = public as $$
+declare u users; un uuid[]; us uuid[];
+begin
+  u := _auth(p_token);
+  if u.role <> 'admin' then raise exception 'PERM'; end if;
+  if not exists(select 1 from clients where id = p_id) then raise exception 'MISSING'; end if;
+  select coalesce(array_agg(id), '{}') into un from unions where client_id = p_id;
+  select coalesce(array_agg(id), '{}') into us from users where client_id = p_id and role <> 'admin';
+  delete from entries where union_id = any(un);
+  update entries set created_by = null where created_by = any(us);
+  update entries set updated_by = null where updated_by = any(us);
+  delete from sessions where user_id = any(us);
+  update users set union_id = null where union_id = any(un);
+  update users set unions = array(select x from unnest(unions) x where not (x = any(un))) where unions && un;
+  delete from users where id = any(us);
+  delete from unions where id = any(un);
+  delete from clients where id = p_id;
+  return json_build_object('ok', true);
+end $$;
+
+-- নিজের ইউজার আইডি ও পাসওয়ার্ড নিজে বদলানো (সবাই পারবে, তথ্য সংগ্রহকারীও)
+create or replace function self_update(p_token text, p_old text, p_login text, p_new text) returns json
+language plpgsql security definer set search_path = public, extensions as $$
+declare u users; lg text;
+begin
+  u := _auth(p_token);
+  if u.pw_hash <> crypt(coalesce(p_old,''), u.pw_hash) then raise exception 'BADOLD'; end if;
+  lg := lower(regexp_replace(coalesce(p_login,''), '\s', '', 'g'));
+  if lg = '' then lg := u.login; end if;
+  if lg !~ '^[a-z0-9._-]{3,}$' then raise exception 'BADLOGINID'; end if;
+  if exists(select 1 from users where login = lg and id <> u.id) then raise exception 'LOGIN_TAKEN'; end if;
+  if coalesce(p_new,'') <> '' and length(p_new) < 4 then raise exception 'SHORTPW'; end if;
+  update users set login = lg,
+    pw_hash = case when coalesce(p_new,'') <> '' then crypt(p_new, gen_salt('bf')) else pw_hash end,
+    pw_plain = case when coalesce(p_new,'') <> '' then p_new else pw_plain end
+  where id = u.id;
+  return json_build_object('ok', true, 'login', lg);
+end $$;
+
+-- পুরনো পাসওয়ার্ড বদল: এখন তথ্য সংগ্রহকারীও পারবে
+create or replace function change_password(p_token text, p_old text, p_new text) returns json
+language plpgsql security definer set search_path = public, extensions as $$
+declare u users;
+begin
+  u := _auth(p_token);
+  if u.pw_hash <> crypt(p_old, u.pw_hash) then raise exception 'BADOLD'; end if;
+  if length(coalesce(p_new,'')) < 4 then raise exception 'SHORTPW'; end if;
+  update users set pw_hash = crypt(p_new, gen_salt('bf')), pw_plain = p_new where id = u.id;
+  return json_build_object('ok', true);
+end $$;
+
+do $$ begin
+  if exists(select 1 from pg_roles where rolname='anon') then
+    execute 'grant execute on function client_delete(text,uuid), self_update(text,text,text,text), client_save(text,jsonb), change_password(text,text,text) to anon, authenticated';
+  end if; end $$;
