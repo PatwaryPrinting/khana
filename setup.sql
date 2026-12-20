@@ -550,3 +550,152 @@ do $$ begin
   if exists(select 1 from pg_roles where rolname='anon') then
     execute 'grant execute on function client_delete(text,uuid), self_update(text,text,text,text), client_save(text,jsonb), change_password(text,text,text) to anon, authenticated';
   end if; end $$;
+
+-- =====================================================================
+-- v7: রিসাইকেল বিন (মুছে ফেলা জিনিস ৩০ দিন পর্যন্ত ফেরত আনা যায়)
+-- =====================================================================
+create table if not exists trash(
+  id uuid primary key default gen_random_uuid(),
+  kind text not null, label text default '', client_id uuid, union_id uuid,
+  data jsonb not null default '{}'::jsonb,
+  deleted_by uuid, deleted_by_name text default '', deleted_at timestamptz not null default now());
+alter table trash enable row level security;
+do $$ begin
+  if exists(select 1 from pg_roles where rolname='anon') then
+    execute 'revoke all on trash from anon, authenticated';
+  end if; end $$;
+
+-- ৩০ দিনের পুরনো জিনিস একেবারে মুছে ফেলা
+create or replace function _trash_clean() returns void
+language sql security definer set search_path = public as $$
+  delete from trash where deleted_at < now() - interval '30 days';
+  delete from entries where deleted and updated_at < now() - interval '30 days';
+$$;
+
+-- ক্লায়েন্ট মুছলে আগে পুরোটা রিসাইকেল বিনে রাখা হয়
+create or replace function client_delete(p_token text, p_id uuid) returns json
+language plpgsql security definer set search_path = public as $$
+declare u users; c clients; un uuid[]; us uuid[];
+begin
+  u := _auth(p_token);
+  if u.role <> 'admin' then raise exception 'PERM'; end if;
+  select * into c from clients where id = p_id;
+  if not found then raise exception 'MISSING'; end if;
+  select coalesce(array_agg(id), '{}') into un from unions where client_id = p_id;
+  select coalesce(array_agg(id), '{}') into us from users where client_id = p_id and role <> 'admin';
+  insert into trash(kind, label, client_id, data, deleted_by, deleted_by_name)
+  values ('client', c.name, c.id, jsonb_build_object(
+    'client', to_jsonb(c),
+    'unions', (select coalesce(jsonb_agg(to_jsonb(x)), '[]') from unions x where x.id = any(un)),
+    'users', (select coalesce(jsonb_agg(to_jsonb(x)), '[]') from users x where x.id = any(us)),
+    'entries', (select coalesce(jsonb_agg(to_jsonb(x)), '[]') from entries x where x.union_id = any(un))),
+    u.id, u.name);
+  delete from entries where union_id = any(un);
+  update entries set created_by = null where created_by = any(us);
+  update entries set updated_by = null where updated_by = any(us);
+  delete from sessions where user_id = any(us);
+  update users set union_id = null where union_id = any(un);
+  update users set unions = array(select x from unnest(unions) x where not (x = any(un))) where unions && un;
+  delete from users where id = any(us);
+  delete from unions where id = any(un);
+  delete from clients where id = p_id;
+  return json_build_object('ok', true);
+end $$;
+
+-- ইউনিয়ন মুছে ফেলা (অ্যাডমিন বা প্রধান), আগে রিসাইকেল বিনে রাখা হয়
+create or replace function union_delete(p_token text, p_id uuid) returns json
+language plpgsql security definer set search_path = public as $$
+declare u users; x unions;
+begin
+  u := _auth(p_token);
+  select * into x from unions where id = p_id;
+  if not found then raise exception 'MISSING'; end if;
+  if not (u.role = 'admin' or (u.role = 'supervisor' and coalesce((u.perms->>'head')::int,0) = 1 and x.client_id = u.client_id)) then raise exception 'PERM'; end if;
+  insert into trash(kind, label, client_id, union_id, data, deleted_by, deleted_by_name)
+  values ('union', x.name, x.client_id, x.id, jsonb_build_object(
+    'union', to_jsonb(x),
+    'entries', (select coalesce(jsonb_agg(to_jsonb(e)), '[]') from entries e where e.union_id = p_id),
+    'u1', (select coalesce(jsonb_agg(id), '[]') from users where union_id = p_id),
+    'u2', (select coalesce(jsonb_agg(id), '[]') from users where p_id = any(unions))),
+    u.id, u.name);
+  delete from entries where union_id = p_id;
+  update users set union_id = null where union_id = p_id;
+  update users set unions = array_remove(unions, p_id) where p_id = any(unions);
+  delete from unions where id = p_id;
+  return json_build_object('ok', true);
+end $$;
+
+-- রিসাইকেল বিনের তালিকা: যে যার সীমার মধ্যে দেখবে
+create or replace function trash_list(p_token text) returns json
+language plpgsql security definer set search_path = public as $$
+declare u users; sc uuid[]; head boolean;
+begin
+  u := _auth(p_token); sc := _scope(u);
+  head := u.role = 'supervisor' and coalesce((u.perms->>'head')::int,0) = 1;
+  perform _trash_clean();
+  return json_build_object(
+    'entries', (select coalesce(json_agg(r order by r.updated_at desc), '[]') from (
+      select e.id, e.union_id, e.ward, e.holding, e.owner, e.village, e.updated_at, e.created_by,
+             (select name from users where id = e.updated_by) as by_name
+      from entries e where e.deleted and e.union_id = any(sc)
+        and (u.role <> 'worker' or e.created_by = u.id)
+      limit 2000) r),
+    'items', (select coalesce(json_agg(r order by r.deleted_at desc), '[]') from (
+      select t.id, t.kind, t.label, t.client_id, t.union_id, t.deleted_at, t.deleted_by_name,
+             jsonb_array_length(coalesce(t.data->'entries','[]')) as n
+      from trash t where u.role = 'admin' or (head and t.kind = 'union' and t.client_id = u.client_id)) r));
+end $$;
+
+-- ফেরত আনা
+create or replace function trash_restore(p_token text, p_kind text, p_id uuid) returns json
+language plpgsql security definer set search_path = public as $$
+declare u users; e entries; t trash; d jsonb;
+begin
+  u := _auth(p_token);
+  if p_kind = 'entry' then
+    select * into e from entries where id = p_id and deleted;
+    if not found or not (e.union_id = any(_scope(u))) then raise exception 'SCOPE'; end if;
+    if u.role = 'supervisor' and not _perm(u, 'delete') then raise exception 'PERM'; end if;
+    if u.role = 'worker' and e.created_by <> u.id then raise exception 'PERM'; end if;
+    update entries set deleted = false, updated_at = now(), updated_by = u.id, rev = nextval('entry_rev') where id = p_id;
+    return json_build_object('ok', true);
+  end if;
+  select * into t from trash where id = p_id;
+  if not found then raise exception 'MISSING'; end if;
+  if not (u.role = 'admin' or (t.kind = 'union' and u.role = 'supervisor' and coalesce((u.perms->>'head')::int,0) = 1 and t.client_id = u.client_id)) then raise exception 'PERM'; end if;
+  d := t.data;
+  if t.kind = 'client' then
+    if exists(select 1 from users x join jsonb_array_elements(d->'users') j on x.login = j->>'login') then raise exception 'LOGIN_TAKEN'; end if;
+    insert into clients select * from jsonb_populate_record(null::clients, d->'client') on conflict (id) do nothing;
+    insert into unions select * from jsonb_populate_recordset(null::unions, d->'unions') on conflict (id) do nothing;
+    insert into users select * from jsonb_populate_recordset(null::users, d->'users') on conflict (id) do nothing;
+  elsif t.kind = 'union' then
+    if not exists(select 1 from clients where id = t.client_id) and t.client_id is not null then raise exception 'MISSING'; end if;
+    insert into unions select * from jsonb_populate_record(null::unions, d->'union') on conflict (id) do nothing;
+    update users set union_id = t.union_id where id in (select (j#>>'{}')::uuid from jsonb_array_elements(d->'u1') j) and union_id is null;
+    update users set unions = array_append(unions, t.union_id) where id in (select (j#>>'{}')::uuid from jsonb_array_elements(d->'u2') j) and not (t.union_id = any(unions));
+  end if;
+  insert into entries select * from jsonb_populate_recordset(null::entries, d->'entries') on conflict (id) do nothing;
+  update entries set created_by = null where created_by is not null and created_by not in (select id from users)
+    and id in (select (j->>'id')::uuid from jsonb_array_elements(d->'entries') j);
+  update entries set rev = nextval('entry_rev') where id in (select (j->>'id')::uuid from jsonb_array_elements(d->'entries') j);
+  delete from trash where id = p_id;
+  return json_build_object('ok', true);
+end $$;
+
+-- একেবারে মুছে ফেলা: শুধু অ্যাডমিন
+create or replace function trash_purge(p_token text, p_kind text, p_id uuid) returns json
+language plpgsql security definer set search_path = public as $$
+declare u users;
+begin
+  u := _auth(p_token);
+  if u.role <> 'admin' then raise exception 'PERM'; end if;
+  if p_kind = 'entry' then delete from entries where id = p_id and deleted;
+  else delete from trash where id = p_id; end if;
+  return json_build_object('ok', true);
+end $$;
+
+do $$ begin
+  if exists(select 1 from pg_roles where rolname='anon') then
+    execute 'grant execute on function client_delete(text,uuid), union_delete(text,uuid), trash_list(text), trash_restore(text,text,uuid), trash_purge(text,text,uuid) to anon, authenticated';
+  end if; end $$;
