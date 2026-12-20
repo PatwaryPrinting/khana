@@ -1,4 +1,4 @@
-const C='khana-v7';const FILES=['./','index.html','app.js','conv.js','config.js','jszip.min.js','manifest.json','logo-96.png','logo-192.png','app-192.png','app-512.png'];
+const C='khana-v8';const FILES=['./','index.html','app.js','conv.js','config.js','jszip.min.js','manifest.json','logo-96.png','logo-192.png','app-192.png','app-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET')return;const u=new URL(r.url);

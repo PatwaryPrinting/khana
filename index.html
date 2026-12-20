@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#0b1d36">
 <link rel="manifest" href="manifest.json"><link rel="icon" href="logo-96.png" type="image/png"><link rel="apple-touch-icon" href="logo-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;500;600;700&family=Hind+Siliguri:wght@400;600&display=swap" rel="stylesheet">
 <style>
 /* ===== খানা তথ্য সংগ্রহ · ডিজাইন v7 (লোগোর রঙে: নেভি, সোনালি, সবুজ) ===== */
 :root,:root[data-theme=white],:root[data-theme=color]{color-scheme:light;
@@ -447,6 +447,44 @@ button.icard:hover{border-color:var(--gold)}
 .drow{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;width:100%;text-align:left;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 10px;margin-top:6px;cursor:pointer;color:var(--ink);font:inherit}.drow:hover{border-color:var(--gold)}.drow small{color:var(--mut)}
 .cardx{display:flex;gap:10px;align-items:center;justify-content:space-between;border:1px solid color-mix(in srgb,var(--gold) 45%,var(--line));background:color-mix(in srgb,var(--gold) 7%,var(--card));border-radius:12px;padding:10px 12px;margin-top:10px}.cardx b,.cardx small{display:block}.cardx small{color:var(--mut);font-size:12.5px}
 @media(max-width:900px){.insg{grid-template-columns:1fr}.bar.tg{grid-template-columns:84px minmax(0,1fr) 96px}}
+/* ===== v8: স্পষ্ট ফন্ট, নেভি বারে বাটন, ⋮ মেনু, ওয়ার্ড টাইল ===== */
+body,button,input,select,textarea{font-family:'Noto Sans Bengali','Hind Siliguri','Nirmala UI',system-ui,sans-serif}
+body{line-height:1.6}
+h1,h2,h3,h4,b,strong{font-weight:700}
+.mini .btn,.hero .btn,.chead .btn,.whead .btn,.mini .btn.ghost{background:rgba(255,255,255,.08)!important;color:#fff!important;border:1px solid rgba(255,255,255,.4)!important}
+.mini .btn:hover,.hero .btn:hover{background:rgba(255,255,255,.16)!important}
+.mini{background:linear-gradient(120deg,#0b1d36,#123259)!important;color:#fff!important}
+.blogob{border:0;background:none;padding:0;cursor:pointer;border-radius:50%;flex:none;display:grid}
+.blogob:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.brand b{font-size:18px;color:#fff}.brand small{color:#c9d3e2;opacity:1}
+/* সারির ভিতরে ⋮ */
+.kebab.kin{position:static;flex:none;width:40px;height:40px;border:1px solid var(--line);background:var(--card)}
+.kebab.kin:hover{border-color:var(--gold)}
+.wrow{cursor:pointer}
+.urow .row{align-items:center}
+/* প্রধান/ক্লায়েন্ট কার্ড (সংগ্রহকারীর মেনুতে) */
+.headcard{display:flex;gap:12px;align-items:center;border:1px solid color-mix(in srgb,var(--gold) 45%,var(--line));background:color-mix(in srgb,var(--gold) 8%,var(--card));border-radius:14px;padding:10px 14px;margin:-4px 0 12px}
+.headcard .hc-i{width:40px;height:40px;border-radius:12px;background:var(--card);display:grid;place-items:center;color:var(--gold);flex:none;border:1px solid var(--line)}
+.headcard small{display:block;color:var(--mut);font-size:12.5px}.headcard b{display:block;font-size:17px}.headcard span{display:block;font-size:14px}
+/* সংগ্রহকারীর ফর্ম/কলাম প্যানেল */
+.fxpanel{border-left:4px solid var(--gold)}
+.fxrow{display:flex;gap:10px 16px;align-items:center;flex-wrap:wrap;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line)}.fxrow:first-child{border-top:0}.fxrow b{min-width:200px}
+/* ওয়ার্ড টাইল */
+.wtiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px;margin-top:6px}
+.wt{position:relative;border:1px solid var(--line);border-radius:14px;padding:10px 12px 10px;background:linear-gradient(160deg,color-mix(in srgb,#2a5590 calc(var(--lv)*22%),var(--card)),var(--card));overflow:hidden}
+.wt small{display:block;color:var(--mut);font-size:12.5px;font-weight:600}.wt b{display:block;font-size:26px;line-height:1.2;color:var(--ink)}
+.wt em{display:block;font-style:normal;font-size:12px;color:var(--mut)}
+.wt span{display:block;height:5px;border-radius:5px;background:var(--line);margin:4px 0 3px;overflow:hidden}.wt span:empty{background:transparent}.wt span i{display:block;height:100%;background:linear-gradient(90deg,var(--grn),#34b27a)}
+.wt.z b{color:var(--mut);font-weight:500}.wt.dn{border-color:color-mix(in srgb,var(--grn) 55%,var(--line))}.wt.dn small{color:var(--grn)}
+:root[data-theme=dark] .wt{background:linear-gradient(160deg,color-mix(in srgb,#d9b14a calc(var(--lv)*16%),var(--card)),var(--card))}
+/* রঙিন KPI */
+.kpis div:nth-child(1),.stats3 div:nth-child(1){background:linear-gradient(135deg,color-mix(in srgb,var(--k1) 9%,var(--card)),var(--card) 70%)!important}
+.kpis div:nth-child(2),.stats3 div:nth-child(2){background:linear-gradient(135deg,color-mix(in srgb,var(--k2) 12%,var(--card)),var(--card) 70%)!important}
+.kpis div:nth-child(3),.stats3 div:nth-child(3){background:linear-gradient(135deg,color-mix(in srgb,var(--k3) 11%,var(--card)),var(--card) 70%)!important}
+.kpis div:nth-child(4){background:linear-gradient(135deg,color-mix(in srgb,var(--k4) 10%,var(--card)),var(--card) 70%)!important}
+.panel h3{font-size:17.5px}
+.icard b{font-size:16.5px}
+@media(max-width:600px){.sync small{display:none}.sync{min-height:40px;padding:2px 10px;font-size:13px}.tops .ibtn[data-act=themeOpen]{display:none}.brand b{font-size:16.5px}.ibtn{width:42px;height:42px}}
 @media print{.nop,#top,.tabs,.credit{display:none!important}}
 </style>
 <script>try{document.documentElement.dataset.theme=JSON.parse(localStorage.getItem("kh_theme"))==="dark"?"dark":"white"}catch(e){document.documentElement.dataset.theme="white"}</script>

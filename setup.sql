@@ -699,3 +699,100 @@ do $$ begin
   if exists(select 1 from pg_roles where rolname='anon') then
     execute 'grant execute on function client_delete(text,uuid), union_delete(text,uuid), trash_list(text), trash_restore(text,text,uuid), trash_purge(text,text,uuid) to anon, authenticated';
   end if; end $$;
+
+-- =====================================================================
+-- v8: আইডি ডিলিট (রিসাইকেল বিনে যায়, ৩০ দিনের মধ্যে ফেরত আনা যায়)
+-- =====================================================================
+create or replace function user_delete(p_token text, p_id uuid) returns json
+language plpgsql security definer set search_path = public as $$
+declare u users; t users;
+begin
+  u := _auth(p_token);
+  select * into t from users where id = p_id;
+  if not found or t.id = u.id or t.role = 'admin' then raise exception 'PERM'; end if;
+  if not (u.role = 'admin' or (u.role = 'supervisor' and _perm(u, 'workers') and t.client_id is not distinct from u.client_id
+        and (t.role = 'worker' or _perm(u, 'head')))) then raise exception 'PERM'; end if;
+  insert into trash(kind, label, client_id, data, deleted_by, deleted_by_name)
+  values ('user', t.name || ' (' || t.login || ')', t.client_id, jsonb_build_object(
+    'user', to_jsonb(t),
+    'cb', (select coalesce(jsonb_agg(id), '[]') from entries where created_by = t.id),
+    'ub', (select coalesce(jsonb_agg(id), '[]') from entries where updated_by = t.id)), u.id, u.name);
+  update entries set created_by = null where created_by = t.id;
+  update entries set updated_by = null where updated_by = t.id;
+  delete from sessions where user_id = t.id;
+  delete from users where id = t.id;
+  return json_build_object('ok', true);
+end $$;
+
+create or replace function trash_list(p_token text) returns json
+language plpgsql security definer set search_path = public as $$
+declare u users; sc uuid[]; head boolean;
+begin
+  u := _auth(p_token); sc := _scope(u);
+  head := u.role = 'supervisor' and coalesce((u.perms->>'head')::int,0) = 1;
+  perform _trash_clean();
+  return json_build_object(
+    'entries', (select coalesce(json_agg(r order by r.updated_at desc), '[]') from (
+      select e.id, e.union_id, e.ward, e.holding, e.owner, e.village, e.updated_at, e.created_by,
+             (select name from users where id = e.updated_by) as by_name
+      from entries e where e.deleted and e.union_id = any(sc)
+        and (u.role <> 'worker' or e.created_by = u.id)
+      limit 2000) r),
+    'items', (select coalesce(json_agg(r order by r.deleted_at desc), '[]') from (
+      select t.id, t.kind, t.label, t.client_id, t.union_id, t.deleted_at, t.deleted_by_name,
+             jsonb_array_length(coalesce(t.data->'entries', t.data->'cb', '[]')) as n
+      from trash t where u.role = 'admin' or (head and t.kind in ('union','user') and t.client_id = u.client_id)) r));
+end $$;
+
+create or replace function trash_restore(p_token text, p_kind text, p_id uuid) returns json
+language plpgsql security definer set search_path = public as $$
+declare u users; e entries; t trash; d jsonb; uid uuid;
+begin
+  u := _auth(p_token);
+  if p_kind = 'entry' then
+    select * into e from entries where id = p_id and deleted;
+    if not found or not (e.union_id = any(_scope(u))) then raise exception 'SCOPE'; end if;
+    if u.role = 'supervisor' and not _perm(u, 'delete') then raise exception 'PERM'; end if;
+    if u.role = 'worker' and e.created_by <> u.id then raise exception 'PERM'; end if;
+    update entries set deleted = false, updated_at = now(), updated_by = u.id, rev = nextval('entry_rev') where id = p_id;
+    return json_build_object('ok', true);
+  end if;
+  select * into t from trash where id = p_id;
+  if not found then raise exception 'MISSING'; end if;
+  if not (u.role = 'admin' or (t.kind in ('union','user') and u.role = 'supervisor' and coalesce((u.perms->>'head')::int,0) = 1 and t.client_id = u.client_id)) then raise exception 'PERM'; end if;
+  d := t.data;
+  if t.kind = 'user' then
+    if exists(select 1 from users where login = d->'user'->>'login') then raise exception 'LOGIN_TAKEN'; end if;
+    if t.client_id is not null and not exists(select 1 from clients where id = t.client_id) then raise exception 'MISSING'; end if;
+    insert into users select * from jsonb_populate_record(null::users, d->'user') on conflict (id) do nothing;
+    uid := (d->'user'->>'id')::uuid;
+    update users set union_id = null where id = uid and union_id is not null and union_id not in (select id from unions);
+    update users set unions = array(select x from unnest(unions) x where x in (select id from unions)) where id = uid;
+    update entries set created_by = uid, rev = nextval('entry_rev') where created_by is null and id in (select (j#>>'{}')::uuid from jsonb_array_elements(d->'cb') j);
+    update entries set updated_by = uid where updated_by is null and id in (select (j#>>'{}')::uuid from jsonb_array_elements(d->'ub') j);
+    delete from trash where id = p_id;
+    return json_build_object('ok', true);
+  end if;
+  if t.kind = 'client' then
+    if exists(select 1 from users x join jsonb_array_elements(d->'users') j on x.login = j->>'login') then raise exception 'LOGIN_TAKEN'; end if;
+    insert into clients select * from jsonb_populate_record(null::clients, d->'client') on conflict (id) do nothing;
+    insert into unions select * from jsonb_populate_recordset(null::unions, d->'unions') on conflict (id) do nothing;
+    insert into users select * from jsonb_populate_recordset(null::users, d->'users') on conflict (id) do nothing;
+  elsif t.kind = 'union' then
+    if not exists(select 1 from clients where id = t.client_id) and t.client_id is not null then raise exception 'MISSING'; end if;
+    insert into unions select * from jsonb_populate_record(null::unions, d->'union') on conflict (id) do nothing;
+    update users set union_id = t.union_id where id in (select (j#>>'{}')::uuid from jsonb_array_elements(d->'u1') j) and union_id is null;
+    update users set unions = array_append(unions, t.union_id) where id in (select (j#>>'{}')::uuid from jsonb_array_elements(d->'u2') j) and not (t.union_id = any(unions));
+  end if;
+  insert into entries select * from jsonb_populate_recordset(null::entries, d->'entries') on conflict (id) do nothing;
+  update entries set created_by = null where created_by is not null and created_by not in (select id from users)
+    and id in (select (j->>'id')::uuid from jsonb_array_elements(d->'entries') j);
+  update entries set rev = nextval('entry_rev') where id in (select (j->>'id')::uuid from jsonb_array_elements(d->'entries') j);
+  delete from trash where id = p_id;
+  return json_build_object('ok', true);
+end $$;
+
+do $$ begin
+  if exists(select 1 from pg_roles where rolname='anon') then
+    execute 'grant execute on function user_delete(text,uuid), trash_list(text), trash_restore(text,text,uuid) to anon, authenticated';
+  end if; end $$;
