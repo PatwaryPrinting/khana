@@ -26,6 +26,7 @@ body{margin:0;font-family:'Noto Sans Bengali',system-ui,sans-serif;background:#f
 .stats div{flex:1;text-align:center;font-size:12px;color:#5a6478;border-left:1px solid #e2e6ee}
 .stats div:first-child{border-left:0}
 .stats b{display:block;color:#14213d;font-size:15px}
+#apk{display:block;text-align:center;text-decoration:none;border-radius:14px;padding:15px;font-size:18px;font-weight:700;color:#0b1d36;background:#d4a53a;margin-bottom:10px;box-shadow:0 8px 20px rgba(212,165,58,.3)}
 #ins{display:block;width:100%;border:0;border-radius:14px;padding:15px;font:inherit;font-size:18px;font-weight:700;color:#fff;background:#0f8a5f;cursor:pointer;box-shadow:0 8px 20px rgba(15,138,95,.3)}
 #ins:disabled{background:#8a94a6;box-shadow:none}
 .open{display:block;text-align:center;margin:10px 0 0;color:#0b1d36;font-weight:600}
@@ -50,7 +51,8 @@ h2{font-size:18px;margin:26px 0 10px}
 <div class="wrap">
  <div class="app"><img src="app-192.png" alt="স্মার্ট খানা জরিপ"><div><h1>স্মার্ট খানা জরিপ</h1><div class="dev">Patwary Printing &amp; Packaging</div><div class="sub">ইউনিয়ন পরিষদের খানার তথ্য সংগ্রহ</div></div></div>
  <div class="stats"><div><b>বাংলা</b>ভাষা</div><div><b>অফলাইন</b>নেট ছাড়াও চলে</div><div><b>অটো</b>আপডেট</div><div><b>ফ্রি</b>ইনস্টল</div></div>
- <button id="ins">ইনস্টল করুন</button>
+ <a id="apk" href="https://github.com/PatwaryPrinting/khana/releases/download/app/smart-khana-jorip.apk">⬇ Android অ্যাপ (APK) ডাউনলোড</a>
+ <button id="ins">সরাসরি ইনস্টল করুন (APK ছাড়া)</button>
  <a class="open" href="./">ইনস্টল না করে ব্রাউজারে খুলুন →</a>
  <div class="msg" id="msg"></div>
 
@@ -71,7 +73,9 @@ h2{font-size:18px;margin:26px 0 10px}
 
  <h2>কীভাবে ইনস্টল করবেন</h2>
  <div class="steps">
-  <p><b>Android (Chrome):</b></p>
+  <p><b>Android, APK দিয়ে:</b></p>
+  <ol><li>সোনালি "APK ডাউনলোড" বাটন চাপুন। ডাউনলোড শেষ হলে ফাইলটা খুলুন।</li><li>"অজানা উৎস থেকে ইনস্টল" জানতে চাইলে Allow দিন, তারপর Install চাপুন।</li><li>একবার ইনস্টল করলেই হবে। পরে নতুন আপডেট এলে অ্যাপের ভিতরেই "আপডেট করুন" আসবে, আবার APK নামাতে হবে না।</li></ol>
+  <p><b>Android, APK ছাড়া (Chrome):</b></p>
   <ol><li>উপরের সবুজ "ইনস্টল করুন" বাটন চাপুন, তারপর "Install" চাপুন।</li><li>বাটন কাজ না করলে Chrome এর উপরে ডানে ⋮ চাপুন, তারপর "Add to Home screen" বা "Install app" চাপুন।</li></ol>
   <p><b>iPhone (Safari):</b></p>
   <ol><li>নিচের শেয়ার বাটন (⬆) চাপুন।</li><li>"Add to Home Screen" চাপুন, তারপর "Add"।</li></ol>
