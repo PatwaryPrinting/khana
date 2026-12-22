@@ -796,3 +796,37 @@ do $$ begin
   if exists(select 1 from pg_roles where rolname='anon') then
     execute 'grant execute on function user_delete(text,uuid), trash_list(text), trash_restore(text,text,uuid) to anon, authenticated';
   end if; end $$;
+
+-- ===== v9: client app updates (admin publishes) + keep-alive ping =====
+create table if not exists app_release (id int primary key default 1 check (id = 1), v text not null default '', note text default '', at timestamptz default now(), by_name text default '');
+alter table app_release enable row level security;
+insert into app_release (id, v) values (1, '9.0') on conflict (id) do nothing;
+create table if not exists keepalive (id int primary key default 1 check (id = 1), at timestamptz default now(), n bigint default 0);
+alter table keepalive enable row level security;
+
+create or replace function release_get() returns json
+language sql security definer set search_path = public as $$
+  select coalesce((select json_build_object('v', v, 'note', note, 'at', at) from app_release where id = 1), json_build_object('v', ''));
+$$;
+
+create or replace function release_publish(p_token text, p_v text, p_note text) returns json
+language plpgsql security definer set search_path = public as $$
+declare u users;
+begin
+  u := _auth(p_token, true);
+  if u.role <> 'admin' then raise exception 'PERM'; end if;
+  insert into app_release (id, v, note, at, by_name) values (1, coalesce(p_v,''), coalesce(p_note,''), now(), u.name)
+    on conflict (id) do update set v = excluded.v, note = excluded.note, at = now(), by_name = excluded.by_name;
+  return release_get();
+end $$;
+
+create or replace function ping() returns json
+language sql security definer set search_path = public as $$
+  insert into keepalive (id, at, n) values (1, now(), 1) on conflict (id) do update set at = now(), n = keepalive.n + 1
+  returning json_build_object('ok', true, 'at', at, 'n', n);
+$$;
+
+do $$ begin
+  if exists(select 1 from pg_roles where rolname='anon') then
+    execute 'grant execute on function release_get(), release_publish(text,text,text), ping() to anon, authenticated';
+  end if; end $$;

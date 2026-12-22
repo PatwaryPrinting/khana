@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>স্মার্ট খানা জরিপ · অ্যাপ ইনস্টল করুন</title>
+<meta name="theme-color" content="#0b1d36">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="logo-96.png">
+<link rel="apple-touch-icon" href="app-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:'Noto Sans Bengali',system-ui,sans-serif;background:#f3f5f9;color:#14213d;line-height:1.55}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px 40px}
+.top{background:#0b1d36;color:#fff;padding:12px 16px;display:flex;align-items:center;gap:10px}
+.top img{width:30px;height:30px;border-radius:50%}
+.top b{font-size:15px}
+.app{display:flex;gap:18px;align-items:center;padding:24px 0 10px}
+.app img{width:92px;height:92px;border-radius:22px;box-shadow:0 8px 24px rgba(11,29,54,.25);background:#fff}
+.app h1{margin:0;font-size:24px;line-height:1.3}
+.app .dev{color:#0f8a5f;font-weight:600;font-size:14px}
+.app .sub{color:#5a6478;font-size:13px}
+.stats{display:flex;border-top:1px solid #e2e6ee;border-bottom:1px solid #e2e6ee;margin:10px 0 16px;padding:10px 0}
+.stats div{flex:1;text-align:center;font-size:12px;color:#5a6478;border-left:1px solid #e2e6ee}
+.stats div:first-child{border-left:0}
+.stats b{display:block;color:#14213d;font-size:15px}
+#ins{display:block;width:100%;border:0;border-radius:14px;padding:15px;font:inherit;font-size:18px;font-weight:700;color:#fff;background:#0f8a5f;cursor:pointer;box-shadow:0 8px 20px rgba(15,138,95,.3)}
+#ins:disabled{background:#8a94a6;box-shadow:none}
+.open{display:block;text-align:center;margin:10px 0 0;color:#0b1d36;font-weight:600}
+.msg{margin:12px 0 0;padding:12px 14px;border-radius:12px;background:#fff7e0;border:1px solid #f0d58a;font-size:14px;display:none}
+h2{font-size:18px;margin:26px 0 10px}
+.shots{display:flex;gap:12px;overflow-x:auto;padding-bottom:6px}
+.shot{flex:0 0 170px;height:300px;border-radius:18px;background:linear-gradient(160deg,#0b1d36,#173a63);color:#fff;padding:16px;display:flex;flex-direction:column;justify-content:flex-end;box-shadow:0 6px 18px rgba(0,0,0,.15)}
+.shot i{font-style:normal;font-size:34px;margin-bottom:auto}
+.shot b{font-size:15px}.shot small{opacity:.8;font-size:12px}
+.feat{display:grid;gap:10px}
+.feat div{background:#fff;border:1px solid #e2e6ee;border-radius:14px;padding:12px 14px;display:flex;gap:12px}
+.feat span{font-size:22px}
+.steps{background:#fff;border:1px solid #e2e6ee;border-radius:14px;padding:6px 16px}
+.steps ol{padding-left:20px}
+.steps li{margin:6px 0}
+.foot{margin-top:30px;text-align:center;font-size:13px;color:#5a6478}
+.foot a{color:#0b1d36;font-weight:600}
+</style>
+</head>
+<body>
+<div class="top"><img src="logo-96.png" alt=""><b>Patwary Printing &amp; Packaging</b></div>
+<div class="wrap">
+ <div class="app"><img src="app-192.png" alt="স্মার্ট খানা জরিপ"><div><h1>স্মার্ট খানা জরিপ</h1><div class="dev">Patwary Printing &amp; Packaging</div><div class="sub">ইউনিয়ন পরিষদের খানার তথ্য সংগ্রহ</div></div></div>
+ <div class="stats"><div><b>বাংলা</b>ভাষা</div><div><b>অফলাইন</b>নেট ছাড়াও চলে</div><div><b>অটো</b>আপডেট</div><div><b>ফ্রি</b>ইনস্টল</div></div>
+ <button id="ins">ইনস্টল করুন</button>
+ <a class="open" href="./">ইনস্টল না করে ব্রাউজারে খুলুন →</a>
+ <div class="msg" id="msg"></div>
+
+ <h2>অ্যাপে যা আছে</h2>
+ <div class="shots">
+  <div class="shot"><i>📝</i><b>সহজ ফর্ম</b><small>বড় বাটন, ধাপে ধাপে প্রশ্ন</small></div>
+  <div class="shot"><i>📶</i><b>নেট ছাড়াও কাজ</b><small>নেট এলে নিজে থেকে জমা হয়</small></div>
+  <div class="shot"><i>📊</i><b>লাইভ ড্যাশবোর্ড</b><small>কোন ওয়ার্ডে কত খানা</small></div>
+  <div class="shot"><i>📄</i><b>Word ও Excel</b><small>ইউনিয়নের ফরম্যাটে ফাইল</small></div>
+ </div>
+
+ <h2>সুবিধা</h2>
+ <div class="feat">
+  <div><span>🔒</span><p>প্রতিটি তথ্য সংগ্রহকারীর আলাদা আইডি ও পাসওয়ার্ড। শুধু নিজের ইউনিয়ন ও ওয়ার্ড দেখা যায়।</p></div>
+  <div><span>🔄</span><p>নতুন আপডেট এলে অ্যাপের ভিতরেই "আপডেট করুন" বার্তা আসে। একবার চাপলেই নতুন ভার্সন, আগের সব তথ্য ঠিক থাকে।</p></div>
+  <div><span>📱</span><p>ফোনের হোম স্ক্রিনে আইকন বসে, অন্য অ্যাপের মতো পুরো স্ক্রিনে খোলে।</p></div>
+ </div>
+
+ <h2>কীভাবে ইনস্টল করবেন</h2>
+ <div class="steps">
+  <p><b>Android (Chrome):</b></p>
+  <ol><li>উপরের সবুজ "ইনস্টল করুন" বাটন চাপুন, তারপর "Install" চাপুন।</li><li>বাটন কাজ না করলে Chrome এর উপরে ডানে ⋮ চাপুন, তারপর "Add to Home screen" বা "Install app" চাপুন।</li></ol>
+  <p><b>iPhone (Safari):</b></p>
+  <ol><li>নিচের শেয়ার বাটন (⬆) চাপুন।</li><li>"Add to Home Screen" চাপুন, তারপর "Add"।</li></ol>
+ </div>
+
+ <div class="foot">© Patwary Printing &amp; Packaging · স্বত্বাধিকারী: মোহাম্মদ শরীফ<br>
+  <a href="https://wa.me/8801886343555" target="_blank" rel="noopener">WhatsApp 01886343555</a> · <a href="https://www.facebook.com/Patwaryprintingpress/" target="_blank" rel="noopener">Facebook</a></div>
+</div>
+<script>
+let dp=null;const b=document.getElementById('ins'),m=document.getElementById('msg');
+const say=t=>{m.style.display='block';m.innerHTML=t};
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+if(standalone){b.textContent='অ্যাপ খুলুন';b.onclick=()=>location.href='./'}
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e});
+addEventListener('appinstalled',()=>{b.textContent='ইনস্টল হয়েছে ✓ অ্যাপ খুলুন';b.onclick=()=>location.href='./';say('ইনস্টল হয়ে গেছে। হোম স্ক্রিনে "স্মার্ট খানা জরিপ" আইকন দেখুন।')});
+if(!standalone)b.onclick=async()=>{if(dp){dp.prompt();const r=await dp.userChoice;dp=null;if(r.outcome!=='accepted')say('ইনস্টল বাতিল হয়েছে। আবার চাপলে আবার আসবে।');return}
+ if(/iphone|ipad/i.test(navigator.userAgent))say('iPhone এ নিচের শেয়ার বাটন (⬆) চাপুন, তারপর "Add to Home Screen"।');
+ else say('এই ফোনে সরাসরি বাটন আসছে না। Chrome এর উপরে ডানে ⋮ চাপুন, তারপর "Add to Home screen" বা "Install app" চাপুন। আগেই ইনস্টল করা থাকলে হোম স্ক্রিনে আইকন দেখুন।')};
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>

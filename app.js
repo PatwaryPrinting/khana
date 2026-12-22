@@ -16,8 +16,9 @@ const when=t=>{if(!t)return '—';const d=new Date(t);return dayKey(d)===todayKe
 const ago=t=>{if(!t)return 'কখনো না';const m=Math.round((Date.now()-new Date(t))/60000);return m<1?'এইমাত্র':m<60?bn(m)+' মিনিট আগে':m<1440?bn(Math.round(m/60))+' ঘণ্টা আগে':bn(Math.round(m/1440))+' দিন আগে'};
 const money=v=>v===''||v==null?'':bn(Number(v).toLocaleString('en-IN'));
 const hnum=h=>parseInt(en(h))||0;
-const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-const BRAND=Object.assign({en:'Patwary Printing & Packaging',bn:'পাটোয়ারী প্রিন্টিং অ্যান্ড প্যাকেজিং',name:'মোহাম্মদ শরীফ',addr:'নয়াবাজার, ঢাকা',wa:'01886343555',fb:'https://www.facebook.com/Patwaryprintingpress/',fbName:'Patwary Printing Press',app:'স্মার্ট খানা জরিপ',appSub:'ইউনিয়ন পরিষদের খানার তথ্য',ver:'৮.০'},window.KHANA_BRAND||{});
+const QS=new URLSearchParams(location.search);const PV=QS.has('preview');const LSP=PV?'pv_':'';
+const ls={get(k){try{return JSON.parse(localStorage.getItem(LSP+k))}catch(e){return null}},set(k,v){try{localStorage.setItem(LSP+k,JSON.stringify(v))}catch(e){}}};
+const BRAND=Object.assign({en:'Patwary Printing & Packaging',bn:'পাটোয়ারী প্রিন্টিং অ্যান্ড প্যাকেজিং',name:'মোহাম্মদ শরীফ',addr:'নয়াবাজার, ঢাকা',wa:'01886343555',fb:'https://www.facebook.com/Patwaryprintingpress/',fbName:'Patwary Printing Press',app:'স্মার্ট খানা জরিপ',appSub:'ইউনিয়ন পরিষদের খানার তথ্য',ver:'৯.০'},window.KHANA_BRAND||{});
 const FBI='<svg class="bic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#1877f2"/><path fill="#fff" d="M13.4 19v-6.1h2l.3-2.4h-2.3V9c0-.7.2-1.2 1.2-1.2h1.2V5.7c-.2 0-1-.1-1.8-.1-1.8 0-3 1.1-3 3.1v1.8H9v2.4h2v6.1z"/></svg>',WAI='<svg class="bic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#25d366"/><path fill="#fff" d="M12 5.5a6.4 6.4 0 00-5.5 9.7l-.8 3 3.1-.8A6.4 6.4 0 1012 5.5zm3.7 9c-.2.4-.9.8-1.3.9-.3 0-.7.1-2.3-.6a7.8 7.8 0 01-3-2.7c-.3-.4-.7-1.2-.7-2s.4-1.2.6-1.4c.2-.2.4-.2.5-.2h.4c.1 0 .3 0 .4.4l.6 1.4c.1.1.1.3 0 .4l-.3.4-.2.3c.1.2.4.7 1 1.2.7.6 1.2.8 1.4.9.2.1.3 0 .4-.1l.5-.6c.1-.2.3-.1.4-.1l1.3.6c.2.1.3.1.3.2.1.1.1.5-.1.9z"/></svg>';
 const waLink=()=>BRAND.wa?'https://wa.me/'+en(BRAND.wa).replace(/\D/g,'').replace(/^0/,'880'):'';
 const THEMES=[['white','প্রিমিয়াম সাদা'],['dark','নেভি ডার্ক']];
@@ -78,7 +79,7 @@ const errText=e=>/Could not find the function|does not exist|PGRST202/i.test(e.m
 
 // ================= local DB (IndexedDB) =================
 let idb=null;
-function idbOpen(){return new Promise(res=>{try{const r=indexedDB.open('khana',1);r.onupgradeneeded=()=>{const d=r.result;['entries','outbox'].forEach(s=>d.objectStoreNames.contains(s)||d.createObjectStore(s,{keyPath:'id'}));d.objectStoreNames.contains('kv')||d.createObjectStore('kv')};r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}})}
+function idbOpen(){return new Promise(res=>{try{const r=indexedDB.open(PV?'khana_pv':'khana',1);r.onupgradeneeded=()=>{const d=r.result;['entries','outbox'].forEach(s=>d.objectStoreNames.contains(s)||d.createObjectStore(s,{keyPath:'id'}));d.objectStoreNames.contains('kv')||d.createObjectStore('kv')};r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}})}
 const tx=(s,m)=>idb.transaction(s,m).objectStore(s);
 const idbAll=s=>new Promise(r=>{if(!idb)return r([]);const q=tx(s,'readonly').getAll();q.onsuccess=()=>r(q.result||[]);q.onerror=()=>r([])});
 const idbPut=(s,v)=>new Promise(r=>{if(!idb)return r();const t=idb.transaction(s,'readwrite');(Array.isArray(v)?v:[v]).forEach(x=>t.objectStore(s).put(x));t.oncomplete=r;t.onerror=r});
@@ -160,10 +161,10 @@ function renderTop(){const t=$('#top');const m=SES&&me();const cr=$('#credit');i
  const sb=$('#syncBtn');if(sb){sb.className='sync '+st[0];setHTML(sb,`${st[0]==='ok'?'<span class="dot"></span>':''}${st[1]}<small>${S.online?(S.lastSync?'হালনাগাদ '+hm(S.lastSync):'সংযোগ হচ্ছে'):'নেট এলে নিজেই যাবে'}</small>`)}}
 // ================= login =================
 function loginView(){if(!CFG.url)return `<section class="login"><div class="lcard"><h1>খানা তথ্য সংগ্রহ</h1><p>অ্যাপের সার্ভার এখনো যুক্ত করা হয়নি।</p></div></section>`;
- const old=ls.get('kh_last_login')||'';
+ const old=(PV&&QS.get('u'))||ls.get('kh_last_login')||'';
  return `<section class="login"><div class="lcard"><img class="llogo" src="logo-192.png" alt="${esc(BRAND.bn)}" width="104" height="104"><h1>${esc(BRAND.app)}</h1><p class="muted">${esc(BRAND.appSub)} · আদর্শ কর তফসিল ২০১৩</p>
  <form id="loginForm"><label>ইউজার আইডি<input id="lg_uid" autocomplete="username" autocapitalize="off" spellcheck="false" value="${esc(old)}" required></label>
- <label>পাসওয়ার্ড<span class="pw"><input id="lg_pw" type="password" autocomplete="current-password" required><button type="button" class="eye" data-act="eye" data-for="lg_pw">দেখুন</button></span></label>
+ <label>পাসওয়ার্ড<span class="pw"><input id="lg_pw" type="password" autocomplete="current-password" required value="${PV&&location.hash.length>1?esc(decodeURIComponent(location.hash.slice(1))):''}"><button type="button" class="eye" data-act="eye" data-for="lg_pw">দেখুন</button></span></label>
  <p class="err" id="lg_err"></p><button class="btn big wide" type="submit" id="lg_btn">প্রবেশ করুন</button></form>
  
  <p class="muted small center">পাসওয়ার্ড ভুলে গেলে আপনার প্রধান/সুপারভাইজার বা অ্যাডমিনকে বলুন${waLink()?`, অথবা <a href="${waLink()}" target="_blank" rel="noopener">WhatsApp করুন</a>`:''}।</p>${credBox()}</div></section>`}
@@ -328,7 +329,7 @@ const TABI={dash:'📊',data:'📋',clients:'🏢',mine:'🏢',unions:'🏛',use
 function tabList(){const m=me();if(!m||m.role==='worker')return [];const hd=m.role==='supervisor'&&can('head');
  return [['dash','ড্যাশবোর্ড',m.role==='admin'||can('chart')],['data','খানার তালিকা',m.role==='admin'||can('view')],['clients','ক্লায়েন্ট',m.role==='admin'],['mine',(CL(m.client_id)||{}).name||'আমার কাজ',hd],['unions','ইউনিয়ন ও ফর্ম',m.role==='supervisor'&&can('settings')&&!hd],['users',m.role==='admin'?'সব ব্যবহারকারী':'তথ্য সংগ্রহকারী',m.role==='admin'||can('workers')],['export','এক্সেল/ওয়ার্ড',can('excel')||can('word')],['usage','অ্যাপ ব্যবহার',m.role==='admin'||can('head')],['font','ফন্ট রূপান্তর',true]].filter(x=>x[2])}
 function tabsHTML(){const t=tabList();if(!t.find(x=>x[0]===S.tab))S.tab=t[0][0];
- return `<nav class="tabs" aria-label="প্রধান মেনু">${t.map(x=>`<button class="${S.tab===x[0]?'on':''}" data-act="tab" data-t="${x[0]}"><i>${TABI[x[0]]}</i>${esc(x[1])}</button>`).join('')}<div class="navfoot"><small>থিম</small>${themesHTML()}</div></nav>`}
+ return `<nav class="tabs" aria-label="প্রধান মেনু">${t.map(x=>`<button class="${S.tab===x[0]?'on':''}" data-act="tab" data-t="${x[0]}"><i>${TABI[x[0]]}</i>${esc(x[1])}</button>`).join('')}${me()&&me().role==='admin'?`<div class="navtools"><button data-act="pubOpen"><i>🚀</i>ক্লায়েন্টকে আপডেট পাঠান</button><button data-act="pvPick"><i>📱</i>ফোনে যেমন দেখা যায়</button><button data-act="deOpen"><i>✏️</i>ইউনিয়নে ডাটা এন্ট্রি</button></div>`:''}<div class="navfoot"><small>থিম</small>${themesHTML()}</div></nav>`}
 function bars(rows){const mx=Math.max(1,...rows.map(r=>r[1]));return rows.map(r=>`<div class="bar"><span>${r[0]}</span><div><i style="width:${r[1]?Math.max(2,r[1]/mx*100):0}%"></i></div><b>${bn(r[1])}</b></div>`).join('')}
 function scopeUnions(){let us=BOOT.unions.filter(u=>u.active!==false);if(S.filter.client)us=us.filter(u=>u.client_id===S.filter.client);return us}
 // ওয়ার্ডের বার: আনুমানিক খানা দেওয়া থাকলে কত % শেষ
@@ -375,7 +376,7 @@ function dashView(){const m=me();const us=scopeUnions();const ids=us.map(u=>u.id
  const recent=E.slice().sort((a,b)=>b.upd-a.upd).slice(0,8);
  let h=`${m.role==='admin'&&BOOT.clients.length?`<div class="row filt"><label class="inl">ক্লায়েন্ট<select id="flt_client"><option value="">সব ক্লায়েন্ট</option>${BOOT.clients.map(c=>`<option value="${c.id}" ${S.filter.client===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label></div>`:''}
  <section class="kpis"><div><b>${bn(E.length)}</b><span>মোট খানা</span></div><div><b>${bn(td.length)}</b><span>আজকের এন্ট্রি</span></div><div><b>${bn(us.length)}</b><span>ইউনিয়ন</span></div><div><b>${bn(onl.length)}<small>/${bn(ws.filter(w=>w.active).length)}</small></b><span>এখন অনলাইন কর্মী</span></div></section>
- ${m.role==='admin'?adminInsights(E,us):''}<div class="dgrid"><div>`;
+ ${mayDE()||m.role==='admin'?`<div class="quickbar">${mayDE()?'<button class="btn huge qde" data-act="deOpen">✏️ ইউনিয়নে ডাটা এন্ট্রি করুন</button>':''}${m.role==='admin'?'<button class="btn big ghost" data-act="pvPick">📱 ফোনে যেমন দেখা যায়</button>':''}</div>`:''}${m.role==='admin'?adminInsights(E,us):''}<div class="dgrid"><div>`;
  const unionPanel=u=>{const ue=E.filter(e=>e.union===u.id);return `<section class="panel click" data-act="unionOpen" data-id="${u.id}" title="ইউনিয়নের পুরো তথ্য দেখুন"><div class="ph"><div><h3>${esc(u.name)}</h3><small class="muted">${esc(u.upazila)}, ${esc(u.district)}</small></div><b class="bignum">${bn(ue.length)}<small> খানা · আজ ${bn(ue.filter(e=>dayKey(e.at)===todayKey()).length)}</small></b></div><div class="bars">${tbars(u,ue,(u.config||{}).done||{})}</div></section>`};
  const groups=BOOT.clients.filter(c=>!S.filter.client||c.id===S.filter.client).map(c=>[c,us.filter(u=>u.client_id===c.id)]).filter(g=>g[1].length||m.role==='admin');
  const orphan=us.filter(u=>!BOOT.clients.find(c=>c.id===u.client_id));if(orphan.length)groups.push([null,orphan]);
@@ -409,7 +410,7 @@ const workersOf=cid=>BOOT.users.filter(x=>x.role==='worker'&&x.client_id===cid);
 function clientsView(){const E=allEntries();
  return `<section class="ph"><div><h2 style="margin:0">ক্লায়েন্ট</h2><small class="muted">প্রত্যেক ক্লায়েন্টের ইউনিয়ন, প্রধান আর তথ্য সংগ্রহকারী আলাদা। একজন আরেকজনের কাজ দেখে না।</small></div><button class="btn" data-act="clientNew">+ নতুন ক্লায়েন্ট</button></section>
  <div class="cgrid">${BOOT.clients.map(c=>{const us=BOOT.unions.filter(u=>u.client_id===c.id);const ids=us.map(u=>u.id);const wk=workersOf(c.id);const live=wk.filter(isLive).length;
-  return `<div class="ccard ${c.active?'':'off'}" data-act="clientOpen" data-id="${c.id}" role="button" tabindex="0"><button class="kebab" data-act="clientMenu" data-id="${c.id}" aria-label="আরও অপশন">⋮</button><span class="cic">${ini(c.name)}</span><b>${esc(c.name)}</b><small>${esc([c.phone&&bn(c.phone),c.email].filter(Boolean).join(' · ')||'যোগাযোগ দেওয়া নেই')}</small>
+  return `<div class="ccard ${c.active?'':'off'}" data-act="clientOpen" data-id="${c.id}" role="button" tabindex="0"><button class="kebab" data-act="clientMenu" data-id="${c.id}" aria-label="আরও অপশন">⋮</button><span class="cic">${ini(c.name)}</span><b>${esc(c.name)}</b><small>${esc([c.phone&&c.phone,c.email].filter(Boolean).join(' · ')||'যোগাযোগ দেওয়া নেই')}</small>
   <div class="cstats"><span class="tag">${bn(us.length)} ইউনিয়ন</span><span class="tag">${bn(wk.length)} সংগ্রহকারী</span>${live?`<span class="tag amb"><span class="dot"></span>${bn(live)} জন লাইভ</span>`:''}${c.active?'':'<span class="tag red">বন্ধ</span>'}</div><em>${bn(E.filter(e=>ids.includes(e.union)).length)} খানা</em></div>`}).join('')||'<p class="empty">এখনো কোনো ক্লায়েন্ট নেই। "+ নতুন ক্লায়েন্ট" চাপুন।</p>'}</div>`}
 function clientMenuItems(c){const adm=me().role==='admin';const head=BOOT.users.find(x=>x.role==='supervisor'&&x.client_id===c.id&&(x.perms||{}).head);
  return [{l:'খুলুন',i:'📂',act:'clientOpen',data:{id:c.id}},adm&&{l:'ক্লায়েন্ট সম্পাদনা (নাম, ফোন, ইমেইল)',i:'✏️',act:'clientEdit',data:{id:c.id}},
@@ -422,8 +423,8 @@ function clientDetail(cid){if(S.cw)return collectorPage(S.cw);if(S.cu)return uni
  const sv=BOOT.users.filter(x=>x.role==='supervisor'&&x.client_id===cid),wk=workersOf(cid);const canSv=adm||can('head'),canWk=adm||can('workers'),canUn=adm||can('head')||can('settings');
  const ids=us.map(u=>u.id),CE=E.filter(e=>ids.includes(e.union));const head=sv.find(x=>(x.perms||{}).head);
  return `<section class="hero">${adm?'<button class="back" data-act="clientBack">← সব ক্লায়েন্ট</button>':''}<button class="kebab" data-act="clientMenu" data-id="${cid}" aria-label="আরও অপশন">⋮</button>
- <div class="htop"><span class="hav">${ini(c.name)}</span><div><h2>${esc(c.name)}</h2><div class="hmeta">${c.phone?`<span>📞 ${esc(bn(c.phone))}</span>`:''}${c.email?`<span>✉️ ${esc(c.email)}</span>`:''}${c.note?`<span>📝 ${esc(c.note)}</span>`:''}<span>${c.active?'🟢 চালু':'⏸ বন্ধ'}</span></div></div></div>
- ${head?`<div class="hcred"><span>👤 প্রধান: <b>${esc(head.name)}</b></span><span>আইডি: <b>${esc(head.login)}</b></span><span>পাসওয়ার্ড: <b id="hpw">••••</b></span>${head.id!==m.id?`<button class="btn small inv" data-act="showPw" data-id="${head.id}">দেখুন</button><button class="btn small inv" data-act="profileView" data-id="${head.id}">প্রোফাইল</button>`:''}</div>`:adm?`<div class="hcred"><span>এই ক্লায়েন্টের প্রধান (মূল আইডি) এখনো নেই।</span><button class="btn small inv" data-act="userNew" data-r="supervisor" data-c="${cid}" data-head="1">+ প্রধান যোগ করুন</button></div>`:''}</section>
+ <div class="htop"><span class="hav">${ini(c.name)}</span><div><h2>${esc(c.name)}</h2><div class="hmeta">${c.phone?`<span>📞 ${esc(c.phone)}</span>`:''}${c.email?`<span>✉️ ${esc(c.email)}</span>`:''}${c.note?`<span>📝 ${esc(c.note)}</span>`:''}<span>${c.active?'🟢 চালু':'⏸ বন্ধ'}</span></div></div></div>
+ ${head?`<div class="hcred"><span>👤 প্রধান: <b>${esc(head.name)}</b></span><span>আইডি: <b>${esc(head.login)}</b></span><span>পাসওয়ার্ড: <b id="hpw" class="pwtap" role="button" tabindex="0" data-act="showPw" data-id="${head.id}" title="চাপ দিলে দেখা যাবে">•••• <small>(চাপ দিন)</small></b></span>${head.id!==m.id?`<button class="btn small inv" data-act="profileView" data-id="${head.id}">প্রোফাইল</button>`:''}</div>`:adm?`<div class="hcred"><span>এই ক্লায়েন্টের প্রধান (মূল আইডি) এখনো নেই।</span><button class="btn small inv" data-act="userNew" data-r="supervisor" data-c="${cid}" data-head="1">+ প্রধান যোগ করুন</button></div>`:''}</section>
  <section class="kpis"><div><b>${bn(CE.length)}</b><span>মোট খানা</span></div><div><b>${bn(CE.filter(e=>dayKey(e.at)===todayKey()).length)}</b><span>আজকের এন্ট্রি</span></div><div><b>${bn(us.length)}</b><span>ইউনিয়ন</span></div><div><b>${bn(wk.filter(isLive).length)}<small>/${bn(wk.filter(w=>w.active).length)}</small></b><span>লাইভ / চালু সংগ্রহকারী</span></div></section>
  <section class="panel"><div class="ph"><div><h3>🏛 ইউনিয়ন পরিষদের তালিকা</h3><small class="muted">ইউনিয়নে চাপ দিলে তার সব তথ্য, ফাঁকা হোল্ডিং আর এক্সেল/ওয়ার্ড পাবেন</small></div>${canUn?`<button class="btn small" data-act="unionNew" data-c="${cid}">+ নতুন ইউনিয়ন</button>`:''}</div>
  <div class="uchips">${us.map(u=>{const n=E.filter(e=>e.union===u.id).length;const dn=Object.keys((u.config||{}).done||{}).length;return `<button class="uchip" data-act="unionOpen" data-id="${u.id}"><span class="un">🏛</span><span style="flex:1"><b>${esc(u.name)}</b><small>${esc(u.upazila)}, ${esc(u.district)} · ${bn(n)} খানা · ${bn(dn)}/${bn(u.wards)} ওয়ার্ড শেষ${ulocked(u)?' · 🔒':''}</small><span class="pbar"><i style="width:${Math.round(dn/Math.max(1,u.wards)*100)}%"></i></span></span></button>`}).join('')||'<p class="empty">কোনো ইউনিয়ন নেই</p>'}</div></section>
@@ -453,7 +454,7 @@ function unionPage(uid){const u=U(uid);if(!u){S.cu=null;return ''}const m=me(),a
  return `<div class="crumbs">${cl&&(adm||S.tab==='mine')?`<button data-act="crumbClient">${esc(cl.name)}</button> ›`:''}<span>${esc(u.name)}</span></div>
  <section class="hero"><button class="back" data-act="cuBack">← ফিরে যান</button>${canUn?`<button class="kebab" data-act="unionMenu" data-id="${u.id}" aria-label="আরও অপশন">⋮</button>`:''}<div class="htop"><span class="hav">🏛</span><div><h2>${esc(u.name)}</h2><div class="hmeta"><span>📍 ${esc(u.upazila)}, ${esc(u.district)}</span><span>${bn(u.wards)}টা ওয়ার্ড</span><span>${ulocked(u)?'🔒 লক করা':'🟢 কাজ চালু'}</span>${cl?`<span>🏢 ${esc(cl.name)}</span>`:''}</div></div></div></section>
  <section class="kpis"><div><b>${bn(E.length)}</b><span>মোট খানা</span></div><div><b>${bn(E.filter(e=>dayKey(e.at)===todayKey()).length)}</b><span>আজকের এন্ট্রি</span></div><div><b>${bn(Object.keys(done).length)}<small>/${bn(u.wards)}</small></b><span>ওয়ার্ড শেষ</span></div><div><b>${bn(allGaps)}</b><span>ফাঁকা হোল্ডিং</span></div></section>
- <div class="dgrid"><div><section class="panel"><div class="ph"><h3>ওয়ার্ড অনুযায়ী অগ্রগতি</h3><div class="row">${adm?`<button class="btn small ghost" data-act="tgtOpen" data-u="${u.id}">🎯 আনুমানিক খানা</button>`:''}<button class="btn small ghost" data-act="gapOpen" data-u="${u.id}">🔢 ফাঁকা হোল্ডিং চেক</button></div></div>${tbars(u,E,done)}</section></div>
+ <div class="dgrid"><div><section class="panel"><div class="ph"><h3>ওয়ার্ড অনুযায়ী অগ্রগতি</h3><div class="row">${mayDE()&&!ulocked(u)?`<button class="btn small" data-act="deOpen" data-u="${u.id}">✏️ ডাটা এন্ট্রি করুন</button>`:''}${adm?`<button class="btn small ghost" data-act="tgtOpen" data-u="${u.id}">🎯 আনুমানিক খানা</button>`:''}<button class="btn small ghost" data-act="gapOpen" data-u="${u.id}">🔢 ফাঁকা হোল্ডিং চেক</button></div></div>${tbars(u,E,done)}</section></div>
  <div><section class="panel"><h3>📥 ফাইল নামান</h3><p class="muted small">শুধু এই ইউনিয়নের ফাইল। ফাঁকা হোল্ডিং নম্বর খালি সারি হিসেবে থাকবে।</p><div class="checks wards">${Array.from({length:u.wards},(_,i)=>{const n=E.filter(e=>e.ward===i+1).length;return `<label class="chk"><input type="checkbox" data-xw="${i+1}" ${n?'checked':''}> ${bn(i+1)} <small>(${bn(n)})</small></label>`}).join('')}</div>
  <div class="two"><label>ফন্ট<select id="xfont"><option value="unicode" ${c.export.font==='unicode'?'selected':''}>ইউনিকোড</option><option value="sutonny" ${c.export.font==='sutonny'?'selected':''}>SutonnyMJ (বিজয়)</option></select></label><label>আলাদা শিট/পাতা<select id="xsplit"><option value="ward" ${c.export.split==='ward'?'selected':''}>ওয়ার্ড অনুযায়ী</option><option value="village" ${c.export.split==='village'?'selected':''}>গ্রাম অনুযায়ী</option><option value="none" ${c.export.split==='none'?'selected':''}>সব একসাথে</option></select></label></div>
  ${xcolSummary(u)}${adm?`<div class="cardx"><div><b>🪪 কার্ড অ্যাপের জন্য ফাইল</b><small>হোল্ডিং, নাম, পিতা, মাতা, গ্রাম, ওয়ার্ড, মোবাইল, কর: কার্ড বানানোর জন্য সাজানো এক্সেল</small></div><button class="btn small" data-act="cardx" data-u="${u.id}">নামান</button></div>`:''}<div class="row" style="margin-top:10px">${can('excel')?`<button class="btn" data-act="xlsx" data-u="${u.id}">এক্সেল</button>`:''}${can('word')?`<button class="btn ghost" data-act="docx" data-u="${u.id}">ওয়ার্ড</button>`:''}</div><p class="muted small" id="xmsg"></p></section>
@@ -471,7 +472,7 @@ function collectorPage(id){const x=US(id);if(!x){S.cw=null;return ''}const m=me(
  const tab=S.cwTab||'sum';const ph=P&&pr.photo;
  return `<div class="crumbs">${cl&&(adm||S.tab==='mine')?`<button data-act="crumbClient">${esc(cl.name)}</button> ›`:''}<span>তথ্য সংগ্রহকারী</span> › <span>${esc(x.name)}</span></div>
  <section class="hero"><button class="back" data-act="cwBack">← ফিরে যান</button>${mayEdit?`<button class="kebab" data-act="workerMenu" data-id="${x.id}" aria-label="আরও অপশন">⋮</button>`:''}
- <div class="htop"><span class="hav" style="width:76px;height:76px;border-radius:22px">${ph?`<img src="${pr.photo}" alt="">`:ini(x.name)}</span><div><h2>${isLive(x)?'<span class="dot"></span>':''}${esc(x.name)}</h2><div class="hmeta"><span>🪪 আইডি: <b>${esc(x.login)}</b></span>${x.phone?`<span>📞 ${esc(bn(x.phone))}</span>`:''}<span>${x.active?'🟢 চালু':'⏸ বন্ধ'}</span><span>শেষ সংযোগ ${ago(x.last_seen)}</span>${cl?`<span>🏢 ${esc(cl.name)}</span>`:''}</div></div></div>
+ <div class="htop"><span class="hav" style="width:76px;height:76px;border-radius:22px">${ph?`<img src="${pr.photo}" alt="">`:ini(x.name)}</span><div><h2>${isLive(x)?'<span class="dot"></span>':''}${esc(x.name)}</h2><div class="hmeta"><span>🪪 আইডি: <b>${esc(x.login)}</b></span>${x.phone?`<span>📞 ${esc(x.phone)}</span>`:''}<span>${x.active?'🟢 চালু':'⏸ বন্ধ'}</span><span>শেষ সংযোগ ${ago(x.last_seen)}</span>${cl?`<span>🏢 ${esc(cl.name)}</span>`:''}</div></div></div>
  ${P&&P.pw!=null?`<div class="hcred"><span>ইউজার আইডি: <b>${esc(x.login)}</b></span><span>পাসওয়ার্ড: <b>${P.pw?esc(P.pw):'জানা নেই (আগে বানানো)'}</b></span><button class="btn small inv" data-act="pwResetAsk" data-id="${x.id}">নতুন পাসওয়ার্ড দিন</button></div>`:''}</section>
  <section class="kpis"><div><b>${bn(E.length)}</b><span>মোট খানা</span></div><div><b>${bn(byDay[todayKey()]||0)}</b><span>আজ</span></div><div><b>${bn(unionIds.length)}</b><span>ইউনিয়ন</span></div><div><b>${bn(Object.keys(byD).length)}</b><span>ফোন থেকে কাজ</span></div></section>
  <div class="tabs2" style="max-width:560px">${[['sum','সারাংশ'],['info','ব্যক্তিগত তথ্য'],['list','এন্ট্রি তালিকা']].map(([k,l])=>`<button class="${tab===k?'on':''}" data-act="cwTab" data-t="${k}">${l}</button>`).join('')}</div>
@@ -657,7 +658,7 @@ async function loadTrash(){const el=$('#trashBody');if(!el)return;if(!S.online){
 const mayManage=x=>{const m=me();if(!m||x.id===m.id||x.role==='admin')return false;return m.role==='admin'||(m.role==='supervisor'&&can('workers')&&x.client_id===m.client_id&&(x.role==='worker'||can('head')))};
 function userMenuItems(x){const w=x.role==='worker';return [w?{l:'পুরো প্রোফাইল ও এন্ট্রি',i:'👤',act:'workerOpen',data:{id:x.id}}:null,{l:'ব্যক্তিগত তথ্য ফর্ম',i:'🪪',act:'profileView',data:{id:x.id}},{l:'সম্পাদনা ও অনুমতি',i:'✏️',act:'userEdit',data:{id:x.id}},{l:'নতুন পাসওয়ার্ড দিন',i:'🔑',act:'pwResetAsk',data:{id:x.id}},'-',{l:x.active?'আইডি বন্ধ করুন':'আইডি আবার চালু করুন',i:x.active?'🔒':'✅',act:'userToggle',data:{id:x.id}},{l:'আইডি ডিলিট করুন',i:'🗑',act:'userDel',data:{id:x.id},red:1}]}
 function headCard(m){if(m.role==='admin')return '';const cl=CL(m.client_id);const h=(BOOT.users||[]).find(x=>x.role==='supervisor'&&(x.perms||{}).head&&x.client_id===m.client_id);if(!cl&&!h)return '';
- return `<div class="headcard"><span class="hc-i">🏢</span><div><small>${m.role==='worker'?'যার অধীনে কাজ করছেন':'ক্লায়েন্ট'}</small><b>${esc(cl?cl.name:'')}</b>${h&&h.id!==m.id?`<span>পরিচালক/প্রধান: ${esc(h.name)}${h.phone?' · 📞 '+esc(bn(h.phone)):''}</span>`:cl&&cl.phone?`<span>পরিচালক/প্রধান · 📞 ${esc(bn(cl.phone))}</span>`:''}</div></div>`}
+ return `<div class="headcard"><span class="hc-i">🏢</span><div><small>${m.role==='worker'?'যার অধীনে কাজ করছেন':'ক্লায়েন্ট'}</small><b>${esc(cl?cl.name:'')}</b>${h&&h.id!==m.id?`<span>পরিচালক/প্রধান: ${esc(h.name)}${h.phone?' · 📞 '+esc(h.phone):''}</span>`:cl&&cl.phone?`<span>পরিচালক/প্রধান · 📞 ${esc(cl.phone)}</span>`:''}</div></div>`}
 function afpView(xid,uid){const x=US(xid),u=U(uid);if(!x||!u)return '';const c=cfgOf(u);const sp=((u.config||{}).fpick||{})[x.id]||null;const ids=[...new Set([...(x.unions||[]),...(x.union_id?[x.union_id]:[])])].filter(U);
  const onOf=f=>f.fixed||(sp&&sp[f.k]!==undefined?!!sp[f.k]:!!c.fields[f.k].on);
  const row=(k,l,on,fx)=>`<div class="fprow ${fx?'fx':''}"><span>${esc(l)}${fx?' <small class="muted">(সবসময় থাকবে)</small>':''}</span><label class="sw"><input type="checkbox" data-afp="${k}" ${on?'checked':''} ${fx?'disabled':''} aria-label="${esc(l)}"><span></span></label></div>`;
@@ -666,6 +667,39 @@ function afpView(xid,uid){const x=US(xid),u=U(uid);if(!x||!u)return '';const c=c
  <div class="row" style="margin-bottom:8px"><button type="button" class="btn small ghost" data-act="afpPreset" data-p="all" data-u="${u.id}">সবগুলো চালু</button><button type="button" class="btn small ghost" data-act="afpPreset" data-p="min" data-u="${u.id}">শুধু জরুরি</button><button type="button" class="btn small ghost" data-act="afpPreset" data-p="union" data-u="${u.id}">ইউনিয়নের সেটিং মতো</button></div>
  <div class="fpick">${FIELDS.map(f=>row(f.k,c.fields[f.k].label||f.l,onOf(f),f.fixed)).join('')}${c.custom.map(y=>row('c_'+y.k,y.l,!sp||sp['c_'+y.k]!==false,false)).join('')}</div>
  <div class="row end"><button class="btn ghost" data-act="closeModal">বাতিল</button><button class="btn" data-act="afpSave" data-id="${x.id}" data-u="${u.id}">সেভ করুন</button></div>`}
+const mayDE=()=>{const m=me();return m&&m.active!==false&&(m.role==='admin'||(m.role==='supervisor'&&can('edit')))};
+function deView(uid){const us=scopeUnions().filter(u=>!ulocked(u));if(!us.length)return `${mtop('ইউনিয়নে ডাটা এন্ট্রি করুন')}<p class="empty">এন্ট্রি করার মতো কোনো খোলা ইউনিয়ন নেই।</p>`;const u=U(uid)&&us.find(x=>x.id===uid)?U(uid):us[0];const E=allEntries().filter(e=>e.union===u.id);
+ return `${mtop('✏️ ইউনিয়নে ডাটা এন্ট্রি করুন')}<p class="muted small">তথ্য সংগ্রহকারী যেভাবে ফোনে খানা এন্ট্রি করে, ঠিক সেই ফর্মেই এখান থেকে এন্ট্রি করা যাবে। আগে ইউনিয়ন, তারপর ওয়ার্ড বাছুন।</p>
+ <div class="lab">ইউনিয়ন</div><div class="dechips">${us.map(x=>`<button class="${x.id===u.id?'on':''}" data-act="deU" data-u="${x.id}">${esc(x.name)}</button>`).join('')}</div>
+ <div class="lab">ওয়ার্ড বাছুন</div><div class="dewards">${Array.from({length:u.wards},(_,i)=>{const w=i+1,n=E.filter(e=>e.ward===w).length,l=lastInWard(u.id,w);return `<button data-act="deGo" data-u="${u.id}" data-w="${w}"><b>${bn(w)} নং ওয়ার্ড</b><small>${bn(n)}টা খানা${l?' · শেষ হোল্ডিং '+bn(l.holding):''}</small></button>`}).join('')}</div>`}
+// ফোনে যেমন দেখা যায়: আলাদা জায়গায় (অ্যাডমিনের লগইন ঠিক থাকে) ওই আইডি দিয়ে ফোনের মাপে খোলা
+function pvPickView(){const L=BOOT.users.filter(x=>x.role!=='admin'&&x.active).sort((a,b)=>a.role.localeCompare(b.role)||a.name.localeCompare(b.name));
+ return `${mtop('📱 ফোনে যেমন দেখা যায়')}<p class="muted small">যার চোখে দেখতে চান তার আইডি বাছুন। ফোনের মাপে লগইন পাতা থেকে শুরু হবে, আপনার নিজের লগইন ঠিক থাকবে।</p><div class="wlist2">${L.map(x=>`<button class="wrow" data-act="pvOpen" data-id="${x.id}"><span class="av mid">${ini(x.name)}</span><span><b>${esc(x.name)}</b><small>আইডি: ${esc(x.login)} · ${(x.perms||{}).head&&x.role==='supervisor'?'প্রধান':ROLE[x.role]}${CL(x.client_id)?' · '+esc(CL(x.client_id).name):''}</small></span></button>`).join('')||'<p class="empty">কোনো আইডি নেই</p>'}</div>`}
+async function pvOpen(id){const x=US(id);if(!x)return;let pw='';try{const d=await rpc('profile_get',{p_token:SES.token,p_id:id});pw=d.pw||''}catch(e){}
+ const src='./?preview=1&u='+encodeURIComponent(x.login)+(pw?'#'+encodeURIComponent(pw):'');
+ modal(`${mtop('📱 '+esc(x.name)+' এর ফোনে যেমন দেখা যায়')}<p class="muted small">${pw?'আইডি আর পাসওয়ার্ড বসানো আছে, শুধু "প্রবেশ করুন" চাপুন।':'পাসওয়ার্ড জানা নেই, তাই পাসওয়ার্ড লিখে ঢুকুন।'} এখানে যা করবেন তা আসল কাজ হিসেবে সেভ হবে।</p><div class="pvframe"><iframe src="${src}" title="ফোনের প্রিভিউ"></iframe></div><div class="row end"><button class="btn ghost" data-act="pvOpen" data-id="${id}">আবার শুরু থেকে</button><button class="btn" data-act="closeModal">বন্ধ করুন</button></div>`)}
+// নতুন আপডেট
+const APPV='9.0';let UPD=null;const isAdm=()=>{const m=me();return m&&m.role==='admin'};
+async function deployedV(){try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(r.ok)return await r.json()}catch(e){}return null}
+// ক্লায়েন্টরা শুধু অ্যাডমিনের পাঠানো আপডেট পায়; অ্যাডমিন নিজে নতুন তৈরি ভার্সন আগে দেখতে পান
+async function checkUpd(){if(PV||!navigator.onLine)return;try{let j=null;
+ if(isAdm()){const d=await deployedV();if(d&&d.v&&d.v!==APPV)j={v:d.v,note:'নতুন ভার্সন তৈরি আছে, আগে নিজে দেখে নিন'}}
+ else{const r=await rpc('release_get',{});if(r&&r.v&&r.v!==APPV)j=r}
+ if(j){UPD=j;showUpd()}}catch(e){}}
+function showUpd(){let el=$('#updbar');if(!el){el=document.createElement('div');el.id='updbar';el.className='updbar';document.body.appendChild(el)}
+ el.innerHTML=`<span>🔄 <b>নতুন আপডেট এসেছে</b>${UPD&&UPD.note?'<small>'+esc(UPD.note)+'</small>':''}</span><button class="btn small" data-act="updNow">আপডেট করুন</button>`;icz(el)}
+async function updNow(){const b=$('#updbar');if(b)b.innerHTML='<span>আপডেট হচ্ছে… একটু অপেক্ষা করুন</span>';
+ try{const reg=await navigator.serviceWorker?.getRegistration();const sw=reg&&(reg.active||reg.waiting);
+  if(sw){await new Promise(res=>{const ch=new MessageChannel();ch.port1.onmessage=()=>res();sw.postMessage({t:'refresh'},[ch.port2]);setTimeout(res,25000)});reg.update().catch(()=>{})}}catch(e){}
+ location.reload()}
+async function pubView(){const [d,r]=await Promise.all([deployedV(),rpc('release_get',{}).catch(()=>null)]);const dv=d&&d.v||'?',rv=r&&r.v||'-';
+ const same=dv===rv;const mine=APPV===dv;
+ return `${mtop('🚀 ক্লায়েন্টকে আপডেট পাঠান')}
+ <p class="muted small">নতুন কিছু তৈরি হলে আগে শুধু আপনার কাছে আসে। আপনি দেখে ঠিক মনে করলে এখান থেকে পাঠালে তবেই সব ক্লায়েন্ট আর তথ্য সংগ্রহকারীর ফোনে "আপডেট করুন" বার্তা যাবে। তাদের আগের সব তথ্য ঠিক থাকবে।</p>
+ <div class="pubgrid"><div><small>আপনার ফোনে চলছে</small><b>${bn(APPV)}</b></div><div><small>নতুন তৈরি ভার্সন</small><b>${bn(dv)}</b></div><div><small>ক্লায়েন্টদের কাছে পাঠানো</small><b>${bn(rv)}</b>${r&&r.at?`<small>${esc(new Date(r.at).toLocaleString('bn-BD',{dateStyle:'medium',timeStyle:'short'}))}</small>`:''}</div></div>
+ ${same?`<div class="note ok">✓ সবাই সর্বশেষ ভার্সনেই আছে। নতুন কিছু তৈরি হলে এখানে জানা যাবে।</div>`:`${mine?'':`<div class="note warn">আপনার নিজের অ্যাপ এখনো পুরনো। আগে নিজে আপডেট করে দেখে নিন, তারপর পাঠান। <button class="btn small" data-act="updNow">নিজে আপডেট করুন</button></div>`}
+ <div class="lab">ক্লায়েন্টরা কী লেখা দেখবে (ইচ্ছা হলে)</div><input id="pubNote" maxlength="120" placeholder="যেমন: নতুন থিম ও ফর্মে কিছু উন্নতি">
+ <div class="row end"><button class="btn ghost" data-act="closeModal">পরে</button><button class="btn" data-act="pubGo" data-v="${esc(dv)}">🚀 সবাইকে আপডেট পাঠান</button></div>`}`}
 function menuView(){const m=me();const cl=CL(m.client_id);const ph=ls.get('kh_photo_'+m.id);const w=m.role==='worker';const u=w&&WU();
  const it=(act,i,t,sub,cls)=>`<button class="mrow ${cls||''}" data-act="${act}"><i>${i}</i><span><b>${t}</b><small>${sub}</small></span></button>`;
  return `<div class="mhead"><span class="av big">${ph?`<img src="${ph}" alt="">`:ini(m.name)}</span><div><h3>${esc(m.name)}</h3><p class="muted">${(m.perms||{}).head&&m.role==='supervisor'?'প্রধান':ROLE[m.role]}${cl?' · '+esc(cl.name):''}<br>আইডি: <b>${esc(m.login)}</b></p></div></div>${headCard(m)}<div class="menu">
@@ -677,6 +711,9 @@ function menuView(){const m=me();const cl=CL(m.client_id);const ph=ls.get('kh_ph
  ${w&&u?it('gapOpen','🔢','ফাঁকা হোল্ডিং চেক','হোল্ডিং নম্বর সিরিয়াল অনুযায়ী কোনটা বাদ আছে'):''}
  ${it('myStats','📅','আমার এন্ট্রির হিসাব','কোন তারিখে কতটা খানা এন্ট্রি করেছেন')}
  ${it('credOpen','🔑','ইউজার আইডি ও পাসওয়ার্ড বদলান','নিজের আইডি ও পাসওয়ার্ড নিজে বদলান')}
+ ${!w&&mayDE()?it('deOpen','✏️','ইউনিয়নে ডাটা এন্ট্রি করুন','তথ্য সংগ্রহকারীর মতো একই ফর্মে খানা যোগ করুন'):''}
+ ${m.role==='admin'?it('pubOpen','🚀','ক্লায়েন্টকে আপডেট পাঠান','নতুন ভার্সন সবার ফোনে পাঠান'):''}
+ ${m.role==='admin'?it('pvPick','📱','ফোনে যেমন দেখা যায়','যেকোনো আইডি দিয়ে ফোনের মাপে অ্যাপ দেখুন'):''}
  ${it('trashOpen','🗑','রিসাইকেল বিন','মুছে ফেলা জিনিস ৩০ দিন পর্যন্ত ফেরত আনা যায়')}
  ${it('themeOpen','🎨','থিম / রঙ','প্রিমিয়াম সাদা বা নেভি ডার্ক')}
  ${it('about','ℹ','অ্যাপ সম্পর্কে',esc(BRAND.en)+' · সংস্করণ '+esc(BRAND.ver))}
@@ -851,7 +888,7 @@ document.addEventListener('click',async ev=>{if(POP&&!ev.target.closest('.pop')&
  case'cwWard':case'cwWardAll':{const x=US(b.dataset.id);const ids=[...new Set([...(x.unions||[]),...(x.union_id?[x.union_id]:[])])];const maxW=Math.max(9,...ids.map(i=>(U(i)||{}).wards||0));const cur=x.wards&&x.wards.length?x.wards.slice():Array.from({length:maxW},(_,i)=>i+1);
   let nw;if(A==='cwWardAll')nw=[];else{const w=+b.dataset.w;nw=cur.includes(w)?cur.filter(y=>y!==w):cur.concat(w).sort((a,b2)=>a-b2);if(!nw.length)return toast('অন্তত একটা ওয়ার্ড খোলা রাখুন','bad');if(nw.length>=maxW)nw=[]}
   try{await rpc('user_save',{p_token:SES.token,p:{id:x.id,role:x.role,name:x.name,login:x.login,pw:'',phone:x.phone||'',client_id:x.client_id||'',perms:x.perms||{},unions:x.unions||[],union_id:x.union_id||'',wards:nw}});x.wards=nw;toast(nw.length?bn(nw.join(', '))+' নং ওয়ার্ড খোলা':'সব ওয়ার্ড খোলা','good');render();sync(true)}catch(e){toast(errText(e),'bad')}break}
- case'showPw':{try{const d=await rpc('profile_get',{p_token:SES.token,p_id:b.dataset.id});const el=$('#hpw');if(el)el.textContent=d.pw==null?'দেখার অনুমতি নেই':d.pw||'জানা নেই (নতুন দিন)';b.remove()}catch(e){toast(errText(e),'bad')}break}
+ case'showPw':{try{const d=await rpc('profile_get',{p_token:SES.token,p_id:b.dataset.id});const el=$('#hpw');if(el){el.textContent=d.pw==null?'দেখার অনুমতি নেই':d.pw||'জানা নেই (নতুন দিন)';el.removeAttribute('data-act');el.classList.remove('pwtap')}if(b.id!=='hpw'&&b.tagName==='BUTTON')b.remove()}catch(e){toast(errText(e),'bad')}break}
  case'pwResetAsk':{const x=US(b.dataset.id);modal(`${mtop('🔑 '+esc(x.name)+'-এর নতুন পাসওয়ার্ড')}<p class="muted small">আইডি: <b>${esc(x.login)}</b>। নতুন পাসওয়ার্ড দিলে এই আইডির সব ফোন থেকে লগআউট হবে, নতুনটা দিয়ে আবার ঢুকতে হবে।</p><label>নতুন পাসওয়ার্ড<input id="pf_newpw" autocomplete="off" placeholder="অন্তত ৪ অক্ষর"></label><div class="row end"><button class="btn ghost" data-act="closeModal">বাতিল</button><button class="btn" data-act="pwReset" data-id="${x.id}">সেভ করুন</button></div>`);break}
  case'eye':{const i=$('#'+b.dataset.for);i.type=i.type==='password'?'text':'password';b.textContent=i.type==='password'?'দেখুন':'লুকান';break}
  case'menu':modal(menuView());break;
@@ -865,6 +902,14 @@ document.addEventListener('click',async ev=>{if(POP&&!ev.target.closest('.pop')&
  case'ward':S.ward=+b.dataset.w;render();break;
  case'wtab':S.wtab=b.dataset.t;render();break;
  case'newEntry':pushNav();S.view='entry';S.editId=null;S.flash=null;render();scrollTo(0,0);break;
+ case'deOpen':modal(deView(b.dataset.u));break;
+ case'deU':setModal(deView(b.dataset.u));break;
+ case'deGo':{closeModal();pushNav();S.formUnion=b.dataset.u;S.formWard=+b.dataset.w;S.view='entry';S.editId=null;S.flash=null;S.preH='';render();scrollTo(0,0);break}
+ case'pvOpen':pvOpen(b.dataset.id);break;
+ case'pvPick':modal(pvPickView());break;
+ case'updNow':updNow();break;
+ case'pubOpen':modal(`${mtop('🚀 ক্লায়েন্টকে আপডেট পাঠান')}<p class="muted">লোড হচ্ছে…</p>`);setModal(await pubView());break;
+ case'pubGo':ask('সব ক্লায়েন্ট আর তথ্য সংগ্রহকারীর ফোনে এই আপডেট পাঠাবেন?','হ্যাঁ, পাঠান',async()=>{try{await rpc('release_publish',{p_token:SES.token,p_v:b.dataset.v,p_note:($('#pubNote')||{}).value||''});toast('আপডেট পাঠানো হয়েছে। সবাই অ্যাপ খুললেই "আপডেট করুন" দেখবে','ok');setModal(await pubView())}catch(e){toast(errText(e),'bad')}});break;
  case'officeNew':{pushNav();const us=scopeUnions();S.formUnion=S.filter.union||(us[0]&&us[0].id);S.formWard=+S.filter.ward||1;S.view='entry';S.editId=null;render();scrollTo(0,0);break}
  case'editEntry':{const e=allRows().find(x=>x.id===b.dataset.id);if(!e||!canEdit(e))return;if(isOpen())closeModal();S.formUnion=e.union;pushNav();S.view='entry';S.editId=e.id;S.flash=null;render();scrollTo(0,0);break}
  case'back':goBack();break;
@@ -949,7 +994,8 @@ document.addEventListener('change',async ev=>{const t=ev.target;if(t.id==='afpU'
  if((t.id==='f_photo'||t.id==='f_photoG')&&t.files[0]){try{const d=await resizePhoto(t.files[0]);$('#f_photoData').value=d;const p=$('#f_photoPrev');p.src=d;p.hidden=false;toast('ছবি যোগ হয়েছে','good')}catch(e){toast('ছবি নেওয়া যায়নি','bad')}}});
 document.addEventListener('focusout',()=>setTimeout(()=>{if(S.dirty&&S.view!=='entry'&&!$('#modal').classList.contains('open')){const a=document.activeElement;if(!(a&&a.closest&&a.closest('#app')&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)))render()}},200));
 
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')&&!PV)navigator.serviceWorker.register('sw.js').catch(()=>{});
+setTimeout(checkUpd,4000);setInterval(checkUpd,20*60e3);document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpd()});
 (async()=>{idb=await idbOpen();if(SES){await loadLocal();render();schedule();sync(true);ping();setInterval(ping,600000)}else render()})();
 
 // ===== ফোনের ব্যাক বাটন =====
