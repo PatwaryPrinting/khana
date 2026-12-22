@@ -1,0 +1,42 @@
+name: Android APK
+on:
+  push:
+    paths: ['android/**', '.github/workflows/apk.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: Signing key
+        env:
+          KS: ${{ secrets.KEYSTORE_B64 }}
+          KSPW_SECRET: ${{ secrets.KEYSTORE_PW }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > android/release.jks
+            echo "KSPW=$KSPW_SECRET" >> "$GITHUB_ENV"
+          else
+            PW=$(openssl rand -hex 16)
+            echo "::add-mask::$PW"
+            keytool -genkeypair -keystore android/release.jks -alias khana -keyalg RSA -keysize 2048 -validity 10000 -storepass "$PW" -keypass "$PW" -dname "CN=Patwary Printing and Packaging, O=Patwary Printing and Packaging, C=BD"
+            echo "KSPW=$PW" >> "$GITHUB_ENV"
+          fi
+      - name: Build
+        run: gradle -p android assembleRelease --no-daemon --stacktrace
+      - name: Publish to release "app"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHA=$(keytool -list -v -keystore android/release.jks -storepass "$KSPW" | grep 'SHA256:' | head -1 | awk '{print $2}')
+          echo "SHA256 $SHA"
+          cp android/app/build/outputs/apk/release/app-release.apk smart-khana-jorip.apk
+          gh release view app >/dev/null 2>&1 || gh release create app --title "স্মার্ট খানা জরিপ (Android অ্যাপ)" --notes "Android app"
+          gh release upload app smart-khana-jorip.apk --clobber
+          gh release edit app --notes "স্মার্ট খানা জরিপ Android অ্যাপ। ডাউনলোড: smart-khana-jorip.apk · cert SHA256: $SHA"
