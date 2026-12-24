@@ -1,6 +1,6 @@
 // Unicode <-> Bijoy (SutonnyMJ) converter
 const CONV=(()=>{
-const C='[\u0995-\u09B9\u09DC\u09DD\u09DF\u09CE]';
+const C='[\u0995-\u09B9\u09DC\u09DD\u09DF\u09CE\uE020]';// E020 = র‍্য (র‍্যাব), রেফ-যুক্ত র্য থেকে আলাদা
 const B2U={
 '¯Œ':'স্ক্র','¯‹':'স্ক','¯Í':'স্ত','¯’':'স্থ','¯œ':'স্ন','¯ú':'স্প','¯^':'স্ব','¯§':'স্ম','¯ø':'স্ল','¯¿':'স্ত্র','¯—':'স্ত','¯':'স্',
 'š¿':'ন্ত্র','šÍ':'ন্ত','š—':'ন্ত','š’':'ন্থ','š‘':'ন্তু','š':'ন্',
@@ -20,13 +20,16 @@ const U2B={
 'আ':'Av','অ':'A','ই':'B','ঈ':'C','উ':'D','ঊ':'E','ঋ':'F','এ':'G','ঐ':'H','ও':'I','ঔ':'J','ক':'K','খ':'L','গ':'M','ঘ':'N','ঙ':'O','চ':'P','ছ':'Q','জ':'R','ঝ':'S','ঞ':'T','ট':'U','ঠ':'V','ড':'W','ঢ':'X','ণ':'Y','ত':'Z','থ':'_','দ':'`','ধ':'a','ন':'b','প':'c','ফ':'d','ব':'e','ভ':'f','ম':'g','য':'h','র':'i','ল':'j','শ':'k','ষ':'l','স':'m','হ':'n','ড়':'o','ঢ়':'p','য়':'q','ৎ':'r','ং':'s','ঃ':'t','ঁ':'u',
 'া':'v','ী':'x','ু':'y','ূ':'~','ৃ':'„','ৗ':'Š','।':'|',
 '০':'0','১':'1','২':'2','৩':'3','৪':'4','৫':'5','৬':'6','৭':'7','৮':'8','৯':'9'};
+// SutonnyMJ-এর আলাদা যুক্তাক্ষর (আগে এগুলো হসন্ত দিয়ে ভেঙে যেত)
+Object.assign(U2B,{'ষ্ক':'®‹','ষ্ক্র':'®Œ','স্ফ':'ù','ষ্ফ':'õ','ষ্ণ':'ò','ষ্প':'®ú','স্খ':'ö','স্ট':'÷','শ্চ':'ð','শ্ছ':'ñ','ল্ক':'é','ল্গ':'ê','ল্ট':'ë','ল্প':'í','ল্ফ':'î','ল্ভ':'j¢','হ্ণ':'nè','হ্ন':'ý','হ্ম':'þ','হু':'û','হৃ':'ü','ণ্ণ':'Yè','গ্ণ':'Mè','ক্ষ্ণ':'ÿè','\uE020':'i¨','–':'-','—':'-','“':'Ò','”':'Ó','‘':'Ô','’':'Õ','৳':'$'});
+Object.assign(B2U,{'j¢':'ল্ভ','ù':'স্ফ','õ':'ষ্ফ','ò':'ষ্ণ','®ú':'ষ্প','®':'ষ্','®‹':'ষ্ক','®Œ':'ষ্ক্র','ö':'স্খ','÷':'স্ট','ð':'শ্চ','ñ':'শ্ছ','é':'ল্ক','ê':'ল্গ','ë':'ল্ট','í':'ল্প','î':'ল্ফ','è':'্ণ','ý':'হ্ন','þ':'হ্ম','û':'হু','ü':'হৃ','i¨':'\uE020','Ò':'“','Ó':'”','Ô':'‘','Õ':'’','Ð':'-','Ñ':'-','$':'৳'});
 const P=x=>x.replace(/\u09AF\u09BC/g,'\u09DF').replace(/\u09A1\u09BC/g,'\u09DC').replace(/\u09A2\u09BC/g,'\u09DD');
 for(const m of [B2U,U2B])for(const k of Object.keys(m)){const v=m[k];delete m[k];m[P(k)]=P(v)}
 const keys=m=>Object.keys(m).sort((a,b)=>b.length-a.length);
 const KB=keys(B2U),KU=keys(U2B);
 const map=(s,m,ks)=>{let o='',i=0;const max=ks[0].length;
  while(i<s.length){let hit=0;for(let L=Math.min(max,s.length-i);L>0;L--){const t=s.substr(i,L);if(m[t]!==undefined){o+=m[t];i+=L;hit=1;break}}if(!hit)o+=s[i++]}return o};
-const isC=ch=>/[\u0995-\u09B9\u09DC\u09DD\u09DF\u09CE]/.test(ch||'');
+const isC=ch=>/[\u0995-\u09B9\u09DC\u09DD\u09DF\u09CE\uE020]/.test(ch||'');
 function toUni(s){
  let t=map(String(s??''),B2U,KB);
  // pre-kars
@@ -45,15 +48,21 @@ function toUni(s){
  for(let j=0;j<o.length;j++)if(o[j]==='\uE000'){
   let k=j-1;while(k>=0&&/[\u09BE-\u09CC\u09D7]/.test(o[k]))k--;
   if(k>=0&&isC(o[k])){while(k>=2&&o[k-1]==='্'&&isC(o[k-2]))k-=2;o.splice(j,1);o.splice(k,0,'র','্');j++}else o[j]='র্'}
- return o.join('').replace(/অা/g,'আ')}
+ return o.join('').replace(/অা/g,'আ').replace(/\uE020/g,'র\u200D্য')}
 function toBijoy(s){
- let t=String(s??'').replace(/\u09AF\u09BC/g,'\u09DF').replace(/\u09A1\u09BC/g,'\u09DC').replace(/\u09A2\u09BC/g,'\u09DD').replace(/[\u200C\u200D]/g,'').replace(/\u09C7\u09BE/g,'ো').replace(/\u09C7\u09D7/g,'ৌ');
+ let t=String(s??'').replace(/\u09AF\u09BC/g,'\u09DF').replace(/\u09A1\u09BC/g,'\u09DC').replace(/\u09A2\u09BC/g,'\u09DD').replace(/র[\u200C\u200D]্য|র্[\u200C\u200D]য/g,'\uE020').replace(/[\u200B-\u200F\u2060\uFEFF\u00AD]/g,'').replace(/\u09C7\u09BE/g,'ো').replace(/\u09C7\u09D7/g,'ৌ');
  const cl=`${C}(?:্${C})*`;
- t=t.replace(new RegExp('র্('+cl+')','g'),'$1\uE000');
+ t=t.replace(new RegExp('(্?)র্('+cl+')','g'),(m,h,x)=>h?m:x+'\uE000');
  t=t.replace(new RegExp('('+cl+')(\uE000?)([িেৈোৌ])','g'),(m,c,r,k)=>{
   const pre=k==='ি'?'\uE010':k==='ৈ'?'\uE012':'\uE011';
   return pre+c+r+(k==='ো'?'া':k==='ৌ'?'ৗ':'')});
  return map(t,U2B,KU).replace(/\uE000/g,'©').replace(/\uE010/g,'w').replace(/\uE011/g,'‡').replace(/\uE012/g,'‰')}
-return {toUni,toBijoy};
+// কিবোর্ড বা কপি-পেস্ট থেকে আসা অদৃশ্য অক্ষর আর উল্টো ক্রমের কার যুক্তাক্ষর ভেঙে দেয়। ফাইলে যাওয়ার আগে সব লেখা এক নিয়মে আনা হয়।
+const DUP=/([\u0981-\u0983\u09BE-\u09CD])\1+/g;
+function clean(s){if(s==null)return '';s=String(s);if(!/[^\x20-\x7E]/.test(s))return s;
+ return s.normalize('NFC').replace(/\u09AF\u09BC/g,'\u09DF').replace(/\u09A1\u09BC/g,'\u09DC').replace(/\u09A2\u09BC/g,'\u09DD')
+  .replace(/র[\u200C\u200D]্য|র্[\u200C\u200D]য/g,'\uE020').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g,'').replace(/\uE020/g,'র\u200D্য')
+  .replace(/\u00A0/g,' ').replace(/([\u0981-\u0983])([\u09BE-\u09CC])/g,'$2$1').replace(DUP,'$1').replace(/\u09C7\u09BE/g,'\u09CB').replace(/\u09C7\u09D7/g,'\u09CC').replace(/অা/g,'আ')}
+return {toUni,toBijoy,clean};
 })();
 if(typeof module!=='undefined')module.exports=CONV;

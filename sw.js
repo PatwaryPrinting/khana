@@ -1,6 +1,6 @@
 // স্মার্ট খানা জরিপ: অ্যাপের ফাইল ফোনে রাখা থাকে। অ্যাডমিন "ক্লায়েন্টকে আপডেট পাঠান" দিলে তবেই ফোনে নতুন ফাইল আসে।
 const C='khana-app';
-const FILES=['./','index.html','app.js','conv.js','config.js','jszip.min.js','manifest.json','logo-96.png','logo-192.png','app-192.png','app-512.png','install.html'];
+const FILES=['./','index.html','app.js','conv.js','config.js','jszip.min.js','manifest.json','logo-96.png','logo-192.png','app-192.png','app-512.png','install.html','fonts/NotoSansBengali-Regular.ttf','fonts/NotoSansBengali-Bold.ttf'];
 const SHELL=new Set(FILES.map(f=>new URL(f,self.registration.scope).pathname));
 async function fill(force){const c=await caches.open(C);await Promise.all(FILES.map(async f=>{if(!force&&await c.match(f,{ignoreSearch:true}))return;try{const r=await fetch(f,{cache:'reload'});if(r.ok)await c.put(f,r)}catch(e){}}))}
 self.addEventListener('install',e=>{e.waitUntil(fill(false).then(()=>self.skipWaiting()))});
