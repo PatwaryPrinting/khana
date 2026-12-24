@@ -142,6 +142,8 @@ alter table users add column if not exists profile jsonb not null default '{}'::
 alter table users add column if not exists device jsonb not null default '{}'::jsonb;
 alter table users add column if not exists logins int not null default 0;
 alter table users add column if not exists pw_plain text;
+-- v2.0: "কার অধীনে কাজ করছি" দেখার অনুমতি {st: ask|ok|no, at}। খালি থাকতে পারে, তাই not null দেওয়া হয়নি (রিসাইকেল বিনের পুরনো আইডি ফেরত আনার জন্য)
+alter table users add column if not exists boss jsonb;
 
 -- ---------- অনুমতি ও পরিধি ----------
 create or replace function _perm(u users, k text) returns boolean language sql immutable as $$
@@ -159,7 +161,7 @@ language sql stable security definer set search_path = public as $$
 create or replace function _user_json(u users) returns json language sql stable as $$
   select json_build_object('id',u.id,'role',u.role,'client_id',u.client_id,'name',u.name,'login',u.login,'phone',u.phone,
    'active',u.active,'perms',u.perms,'unions',u.unions,'union_id',u.union_id,'wards',u.wards,'last_seen',u.last_seen,'created_at',u.created_at,
-   'profile',(u.profile - 'photo' - 'docs'),'has_photo',coalesce(u.profile->>'photo','') <> '','device',u.device,'logins',u.logins) $$;
+   'profile',(u.profile - 'photo' - 'docs'),'has_photo',coalesce(u.profile->>'photo','') <> '','device',u.device,'logins',u.logins,'boss',u.boss) $$;
 
 -- ---------- লগইন ----------
 create or replace function login(p_login text, p_pw text) returns json
@@ -183,8 +185,14 @@ begin
   u := _auth(p_token, true); sc := _scope(u);
   return json_build_object(
     'me', _user_json(u),
+    -- তথ্য সংগ্রহকারীর ফোনে ক্লায়েন্ট/প্রধানের নাম যায় না; অ্যাডমিন অনুমতি দিলে শুধু 'boss' অংশে যায়
     'clients', (select coalesce(json_agg(c order by c.created_at), '[]') from clients c
-                where u.role = 'admin' or c.id = u.client_id or c.id in (select client_id from unions where id = any(sc))),
+                where u.role = 'admin' or (u.role <> 'worker' and (c.id = u.client_id or c.id in (select client_id from unions where id = any(sc))))),
+    'boss', case when u.role = 'worker' and u.boss->>'st' = 'ok' then
+              (select json_build_object('client', c.name, 'phone', c.phone,
+                 'head', (select h.name from users h where h.client_id = c.id and h.role = 'supervisor' and coalesce((h.perms->>'head')::int, 0) = 1 order by h.created_at limit 1),
+                 'head_phone', (select h.phone from users h where h.client_id = c.id and h.role = 'supervisor' and coalesce((h.perms->>'head')::int, 0) = 1 order by h.created_at limit 1))
+               from clients c where c.id = u.client_id) end,
     'unions', (select coalesce(json_agg(x order by x.created_at), '[]') from unions x where x.id = any(sc)),
     'users', (select coalesce(json_agg(_user_json(us) order by us.created_at), '[]') from users us
               where u.role = 'admin' or us.id = u.id or (u.role = 'supervisor' and us.client_id = u.client_id)),
@@ -318,7 +326,9 @@ begin
     if t.id = u.id and not _perm(u, 'head') then raise exception 'PERM'; end if;
     cid := u.client_id;
     for k in select jsonb_object_keys(coalesce(p->'perms','{}'::jsonb)) loop
-      if coalesce((p->'perms'->>k)::int, 0) = 1 and not _perm(u, k) then raise exception 'PERM'; end if;
+      -- আগে থেকে দেওয়া অনুমতি থেকে যায়; নতুন করে দিতে হলে নিজের সেই অনুমতি থাকতে হবে। কর্মীর ডাউনলোড ও একক আইডি শুধু অ্যাডমিন দেন।
+      if coalesce((p->'perms'->>k)::int, 0) = 1 and coalesce((t.perms->>k)::int, 0) <> 1
+         and (not _perm(u, k) or (rl = 'worker' and k in ('excel','word','solo'))) then raise exception 'PERM'; end if;
     end loop;
     if exists(select 1 from unnest(uns) x where not (x = any(sc))) then raise exception 'SCOPE'; end if;
   elsif tid = u.id then
@@ -800,7 +810,7 @@ do $$ begin
 -- ===== v9: client app updates (admin publishes) + keep-alive ping =====
 create table if not exists app_release (id int primary key default 1 check (id = 1), v text not null default '', note text default '', at timestamptz default now(), by_name text default '');
 alter table app_release enable row level security;
-insert into app_release (id, v) values (1, '9.0') on conflict (id) do nothing;
+insert into app_release (id, v) values (1, '2.0') on conflict (id) do nothing;
 create table if not exists keepalive (id int primary key default 1 check (id = 1), at timestamptz default now(), n bigint default 0);
 alter table keepalive enable row level security;
 
@@ -829,4 +839,45 @@ $$;
 do $$ begin
   if exists(select 1 from pg_roles where rolname='anon') then
     execute 'grant execute on function release_get(), release_publish(text,text,text), ping() to anon, authenticated';
+  end if; end $$;
+
+-- =====================================================================
+-- v2.0: "কার অধীনে কাজ করছি" দেখার অনুরোধ ও অনুমতি, তালিকার ছোট ছবি
+-- =====================================================================
+create or replace function boss_ask(p_token text) returns json
+language plpgsql security definer set search_path = public as $$
+declare u users;
+begin
+  u := _auth(p_token);
+  if u.role <> 'worker' or coalesce((u.perms->>'solo')::int, 0) = 1 then raise exception 'PERM'; end if;
+  if coalesce(u.boss->>'st', '') not in ('ok', 'ask') then
+    update users set boss = jsonb_build_object('st', 'ask', 'at', now()) where id = u.id;
+  end if;
+  return json_build_object('ok', true);
+end $$;
+
+create or replace function boss_set(p_token text, p_id uuid, p_ok boolean) returns json
+language plpgsql security definer set search_path = public as $$
+declare u users;
+begin
+  u := _auth(p_token);
+  if u.role <> 'admin' then raise exception 'PERM'; end if;
+  update users set boss = jsonb_build_object('st', case when p_ok then 'ok' else 'no' end, 'at', now()) where id = p_id and role = 'worker';
+  if not found then raise exception 'MISSING'; end if;
+  return json_build_object('ok', true);
+end $$;
+
+create or replace function photos_get(p_token text, p_ids uuid[]) returns json
+language plpgsql security definer set search_path = public as $$
+declare u users;
+begin
+  u := _auth(p_token, true);
+  return (select coalesce(json_object_agg(t.id, t.profile->>'photo'), '{}'::json) from users t
+    where t.id = any(p_ids[1:60]) and coalesce(t.profile->>'photo', '') <> ''
+      and (t.id = u.id or u.role = 'admin' or (u.role = 'supervisor' and t.client_id is not distinct from u.client_id and _perm(u, 'workers'))));
+end $$;
+
+do $$ begin
+  if exists(select 1 from pg_roles where rolname='anon') then
+    execute 'grant execute on function boss_ask(text), boss_set(text,uuid,boolean), photos_get(text,uuid[]) to anon, authenticated';
   end if; end $$;
