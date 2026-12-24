@@ -1,8 +1,9 @@
 name: Keep server awake
-# Supabase free project pauses after 7 days without use. This pings it every 3 days.
+# Supabase pauses a free project that does not get a few database requests a day for a week.
+# This sends requests four times a day and makes the daily backup inside the database if it is missing.
 on:
   schedule:
-    - cron: '17 3 */3 * *'
+    - cron: '17 1,7,13,19 * * *'
   workflow_dispatch:
 permissions:
   contents: write
@@ -11,15 +12,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Ping Supabase
+      - name: Ping Supabase and run the daily backup
         run: |
           URL=$(grep -o "url:'[^']*'" config.js | cut -d"'" -f2)
           KEY=$(grep -o "key:'[^']*'" config.js | cut -d"'" -f2)
-          for i in 1 2 3; do
-            curl -fsS -X POST "$URL/rest/v1/rpc/ping" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H 'content-type: application/json' -d '{}' && exit 0
-            sleep 30
-          done
-          exit 1
+          call() { curl -fsS -X POST "$URL/rest/v1/rpc/$1" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H 'content-type: application/json' -d '{}'; }
+          call backup_run || echo "backup_run is not available yet"
+          ok=0
+          for i in 1 2 3 4 5; do call ping && ok=1; sleep 10; done
+          [ $ok = 1 ]
       - name: Keep this schedule alive (GitHub stops schedules after 60 quiet days)
         run: |
           last=$(git log -1 --format=%ct)

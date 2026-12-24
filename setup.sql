@@ -881,3 +881,153 @@ do $$ begin
   if exists(select 1 from pg_roles where rolname='anon') then
     execute 'grant execute on function boss_ask(text), boss_set(text,uuid,boolean), photos_get(text,uuid[]) to anon, authenticated';
   end if; end $$;
+
+-- =====================================================================
+-- v2.2: অ্যাডমিন থেকে প্রোফাইল বদল, কয়টা ফোনে চলছে, প্রতিদিনের অটো ব্যাকআপ
+-- =====================================================================
+alter table sessions add column if not exists device jsonb;
+
+create or replace function _manages(u users, t users) returns boolean language sql immutable as $$
+  select u.role = 'admin' or (u.role = 'supervisor' and _perm(u, 'workers') and t.role <> 'admin'
+    and t.client_id is not distinct from u.client_id and (t.role = 'worker' or _perm(u, 'head'))) $$;
+
+-- প্রতিটা লগইনে কোন ফোন, সেটা মনে রাখা হয়। অ্যাডমিনের "ফোনে যেমন দেখা যায়" (pv) কর্মীর লগইন হিসেবে গোনা হয় না।
+create or replace function app_ping(p_token text, p_info jsonb) returns json
+language plpgsql security definer set search_path = public as $$
+declare u users; d jsonb; pv boolean := coalesce(p_info->>'pv', '') = '1'; first boolean;
+begin
+  u := _auth(p_token, true);
+  d := coalesce(p_info, '{}'::jsonb) || jsonb_build_object('ping', now());
+  select device is null into first from sessions where token = p_token;
+  update sessions set device = d where token = p_token;
+  if pv then
+    if first then update users set logins = greatest(logins - 1, 0) where id = u.id; end if;
+  else
+    update users set device = d where id = u.id;
+  end if;
+  return json_build_object('ok', true);
+end $$;
+
+create or replace function devices_get(p_token text, p_id uuid) returns json
+language plpgsql security definer set search_path = public as $$
+declare u users; t users;
+begin
+  u := _auth(p_token, true);
+  select * into t from users where id = p_id;
+  if not found or not (t.id = u.id or _manages(u, t)) then raise exception 'PERM'; end if;
+  return json_build_object('logins', t.logins, 'rows', (select coalesce(json_agg(json_build_object(
+      'sid', md5(s.token), 'at', s.created_at, 'used', s.last_used, 'dev', s.device->>'dev', 'ua', s.device->>'ua',
+      'app', s.device->'standalone', 'pv', coalesce(s.device->>'pv','') = '1', 'me', s.token = p_token) order by s.last_used desc), '[]')
+    from (select * from sessions where user_id = t.id order by last_used desc limit 100) s));
+end $$;
+
+-- একটা ফোন থেকে বের করে দেওয়া (পাসওয়ার্ড বদলানো ছাড়াই)
+create or replace function device_end(p_token text, p_id uuid, p_sid text) returns json
+language plpgsql security definer set search_path = public as $$
+declare u users; t users;
+begin
+  u := _auth(p_token);
+  select * into t from users where id = p_id;
+  if not found or not (t.id = u.id or _manages(u, t)) then raise exception 'PERM'; end if;
+  delete from sessions where user_id = t.id and md5(token) = p_sid and token <> p_token;
+  return json_build_object('ok', true);
+end $$;
+
+-- অ্যাডমিন/প্রধান অন্যের নাম, মোবাইল, ছবি আর ব্যক্তিগত তথ্য বদলান। যে ঘর পাঠানো হয় শুধু সেটাই বদলায়।
+create or replace function profile_set(p_token text, p_id uuid, p jsonb) returns json
+language plpgsql security definer set search_path = public as $$
+declare u users; t users; cur jsonb; k text;
+begin
+  u := _auth(p_token);
+  select * into t from users where id = p_id;
+  if not found or not (t.id = u.id or _manages(u, t)) then raise exception 'PERM'; end if;
+  cur := coalesce(t.profile, '{}'::jsonb);
+  foreach k in array array['address','father','nid','photo'] loop
+    if p ? k then cur := jsonb_set(cur, array[k], to_jsonb(coalesce(p->>k, ''))); end if;
+  end loop;
+  update users set profile = cur, name = coalesce(nullif(trim(p->>'name'), ''), name), phone = coalesce(p->>'phone', phone) where id = t.id;
+  return json_build_object('ok', true);
+end $$;
+
+-- ---------- প্রতিদিনের ব্যাকআপ (১৪ দিন থাকে) ----------
+create table if not exists backups(
+  day date primary key, at timestamptz not null default now(), n int not null default 0, data jsonb not null);
+alter table backups enable row level security;
+do $$ begin
+  if exists(select 1 from pg_roles where rolname='anon') then
+    execute 'revoke all on backups from anon, authenticated';
+  end if; end $$;
+
+create or replace function _backup_day() returns date
+language plpgsql security definer set search_path = public as $$
+declare d date := (now() at time zone 'Asia/Dhaka')::date; c int;
+begin
+  if exists(select 1 from backups where day = d) then return d; end if;
+  if not pg_try_advisory_xact_lock(724031) then return null; end if;
+  select count(*) into c from entries where not deleted;
+  insert into backups(day, n, data) values (d, c, jsonb_build_object(
+    'clients', (select coalesce(jsonb_agg(to_jsonb(x)), '[]') from clients x),
+    'unions', (select coalesce(jsonb_agg(to_jsonb(x)), '[]') from unions x),
+    'users', (select coalesce(jsonb_agg(to_jsonb(x) - 'pw_hash' - 'pw_plain' - 'device' || jsonb_build_object('profile', x.profile - 'photo' - 'docs')), '[]') from users x),
+    'entries', (select coalesce(jsonb_agg(to_jsonb(x) - 'deleted' - 'rev' || jsonb_build_object('data', x.data - 'photo')), '[]') from entries x where not x.deleted)))
+  on conflict (day) do nothing;
+  delete from backups where day < d - 13;
+  return d;
+end $$;
+
+-- বাইরে থেকে ডাকলে শুধু আজকেরটা না থাকলে বানায়; কোনো তথ্য ফেরত দেয় না
+create or replace function backup_run() returns json
+language sql security definer set search_path = public as $$ select json_build_object('ok', true, 'day', _backup_day()) $$;
+
+create or replace function backup_list(p_token text) returns json
+language plpgsql security definer set search_path = public as $$
+declare u users;
+begin
+  u := _auth(p_token);
+  if u.role <> 'admin' then raise exception 'PERM'; end if;
+  return json_build_object('rows', (select coalesce(json_agg(json_build_object('day', day, 'at', at, 'n', n) order by day desc), '[]') from backups),
+    'db', pg_database_size(current_database()));
+end $$;
+
+create or replace function backup_get(p_token text, p_day date) returns json
+language plpgsql security definer set search_path = public as $$
+declare u users;
+begin
+  u := _auth(p_token);
+  if u.role <> 'admin' then raise exception 'PERM'; end if;
+  return (select json_build_object('day', day, 'at', at, 'n', n, 'data', data) from backups where day = p_day);
+end $$;
+
+-- ওই দিনের ব্যাকআপে ছিল কিন্তু এখন মোছা, শুধু সেই খানাগুলো ফেরত আনে। এখনকার কোনো খানা বদলায় না।
+create or replace function backup_restore(p_token text, p_day date) returns json
+language plpgsql security definer set search_path = public as $$
+declare u users; a int; b int;
+begin
+  u := _auth(p_token);
+  if u.role <> 'admin' then raise exception 'PERM'; end if;
+  create temp table _bk on commit drop as
+    select (x->>'id')::uuid id, x from backups k, jsonb_array_elements(k.data->'entries') x where k.day = p_day;
+  update entries e set deleted = false, updated_at = now(), updated_by = u.id, rev = nextval('entry_rev')
+    from _bk where _bk.id = e.id and e.deleted;
+  get diagnostics a = row_count;
+  insert into entries(id, union_id, ward, holding, village, owner, data, created_by, created_at, updated_at, updated_by)
+    select _bk.id, (x->>'union_id')::uuid, (x->>'ward')::int, x->>'holding', x->>'village', x->>'owner', x->'data',
+      (select id from users where id = nullif(x->>'created_by','')::uuid), (x->>'created_at')::timestamptz, now(), u.id
+    from _bk where exists(select 1 from unions where id = (x->>'union_id')::uuid) on conflict (id) do nothing;
+  get diagnostics b = row_count;
+  return json_build_object('ok', true, 'n', a + b);
+end $$;
+
+revoke execute on function _backup_day(), _manages(users, users) from public;
+do $$ begin
+  if exists(select 1 from pg_roles where rolname='anon') then
+    execute 'revoke execute on function _backup_day(), _manages(users, users) from anon, authenticated';
+    execute 'grant execute on function app_ping(text,jsonb), devices_get(text,uuid), device_end(text,uuid,text), profile_set(text,uuid,jsonb), backup_run(), backup_list(text), backup_get(text,date), backup_restore(text,date) to anon, authenticated';
+  end if; end $$;
+
+-- সার্ভার নিজেই রোজ রাত ২:১৫-তে ব্যাকআপ রাখে। pg_cron না থাকলে অ্যাপ আর GitHub রোজ ব্যাকআপ চালায়।
+do $$ begin
+  create extension if not exists pg_cron;
+  perform cron.schedule('khana-backup', '15 20 * * *', 'select public._backup_day()');
+exception when others then raise notice 'pg_cron: %', sqlerrm; end $$;
+select _backup_day();
