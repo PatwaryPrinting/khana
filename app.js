@@ -18,7 +18,7 @@ const money=v=>v===''||v==null?'':bn(Number(v).toLocaleString('en-IN'));
 const hnum=h=>parseInt(en(h))||0;
 const QS=new URLSearchParams(location.search);const PV=QS.has('preview');const LSP=PV?'pv_':'';
 const ls={get(k){try{return JSON.parse(localStorage.getItem(LSP+k))}catch(e){return null}},set(k,v){try{localStorage.setItem(LSP+k,JSON.stringify(v))}catch(e){}}};
-const BRAND=Object.assign({en:'Patwary Printing & Packaging',bn:'পাটোয়ারী প্রিন্টিং অ্যান্ড প্যাকেজিং',name:'মোহাম্মদ শরীফ',addr:'নয়াবাজার, ঢাকা',wa:'01886343555',fb:'https://www.facebook.com/Patwaryprintingpress/',fbName:'Patwary Printing Press',app:'স্মার্ট খানা জরিপ',appSub:'ইউনিয়ন পরিষদের খানার তথ্য',ver:'২.৩'},window.KHANA_BRAND||{});
+const BRAND=Object.assign({en:'Patwary Printing & Packaging',bn:'পাটোয়ারী প্রিন্টিং অ্যান্ড প্যাকেজিং',name:'মোহাম্মদ শরীফ',addr:'নয়াবাজার, ঢাকা',wa:'01886343555',fb:'https://www.facebook.com/Patwaryprintingpress/',fbName:'Patwary Printing Press',app:'স্মার্ট খানা জরিপ',appSub:'ইউনিয়ন পরিষদের খানার তথ্য',ver:'২.৪'},window.KHANA_BRAND||{});
 const FBI='<svg class="bic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#1877f2"/><path fill="#fff" d="M13.4 19v-6.1h2l.3-2.4h-2.3V9c0-.7.2-1.2 1.2-1.2h1.2V5.7c-.2 0-1-.1-1.8-.1-1.8 0-3 1.1-3 3.1v1.8H9v2.4h2v6.1z"/></svg>',WAI='<svg class="bic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#25d366"/><path fill="#fff" d="M12 5.5a6.4 6.4 0 00-5.5 9.7l-.8 3 3.1-.8A6.4 6.4 0 1012 5.5zm3.7 9c-.2.4-.9.8-1.3.9-.3 0-.7.1-2.3-.6a7.8 7.8 0 01-3-2.7c-.3-.4-.7-1.2-.7-2s.4-1.2.6-1.4c.2-.2.4-.2.5-.2h.4c.1 0 .3 0 .4.4l.6 1.4c.1.1.1.3 0 .4l-.3.4-.2.3c.1.2.4.7 1 1.2.7.6 1.2.8 1.4.9.2.1.3 0 .4-.1l.5-.6c.1-.2.3-.1.4-.1l1.3.6c.2.1.3.1.3.2.1.1.1.5-.1.9z"/></svg>';
 const waLink=()=>BRAND.wa?'https://wa.me/'+en(BRAND.wa).replace(/\D/g,'').replace(/^0/,'880'):'';
 const THEMES=[['white','প্রিমিয়াম সাদা'],['dark','নেভি ডার্ক']];
@@ -77,7 +77,7 @@ function cfgOf(u){const c=Object.assign(newConfig(),u&&u.config||{});FIELDS.forE
  if(!(u&&u.config&&u.config.v>=2))c.fields.photo.on=true;c.v=2;c.villages=c.villages||{};c.custom=c.custom||[];return c}
 // ================= API =================
 async function rpc(fn,args){let r;
- try{r=await fetch(CFG.url.replace(/\/$/,'')+'/rest/v1/rpc/'+fn,{method:'POST',headers:{'Content-Type':'application/json',apikey:CFG.key,Authorization:'Bearer '+CFG.key},body:JSON.stringify(args)})}
+ try{r=await fetch(CFG.url.replace(/\/$/,'')+'/rest/v1/rpc/'+fn,{method:'POST',headers:{'Content-Type':'application/json',apikey:CFG.key,Authorization:'Bearer '+CFG.key},body:JSON.stringify(args),signal:window.AbortSignal&&AbortSignal.timeout?AbortSignal.timeout(120000):undefined})}
  catch(e){const x=new Error('NET');x.net=1;throw x}
  const t=await r.text();let j;try{j=JSON.parse(t)}catch(e){j=t}
  if(!r.ok){const x=new Error((j&&j.message)||('HTTP '+r.status));x.code=(j&&j.message)||'';throw x}return j}
@@ -118,7 +118,10 @@ async function loadLocal(){idb=idb||await idbOpen();ENT.clear();OUT.clear();cons
  const key=ls.get('kh_cache_owner');if(key&&key!==m.id){await idbClear('entries');ls.set('kh_rev',0)}
  ls.set('kh_cache_owner',m.id);(await idbAll('entries')).forEach(r=>ENT.set(r.id,r));(await idbAll('outbox')).filter(r=>r._owner===m.id).forEach(r=>OUT.set(r.id,r));
  S.rev=ls.get('kh_rev')||0;BOOT=ls.get('kh_boot_'+m.id)||null;_rowsCache=null}
-async function sync(force){if(!SES||S.syncing)return;S.syncing=true;renderTop();let changed=false;
+let SYP=null,SYQ=null;
+// force = এখনই সার্ভারের নতুন অবস্থা চাই। পেছনে একটা চলতে থাকলে সেটা শেষ হলেই আরেকবার, যাতে সেভ করা জিনিস সাথে সাথে দেখা যায়
+function sync(force){if(!SES)return Promise.resolve();if(SYP){if(!force)return SYP;return SYQ||(SYQ=SYP.then(()=>{SYQ=null;return sync(true)}))}return SYP=syncRun(force).catch(()=>{S.syncing=false}).then(()=>{SYP=null})}
+async function syncRun(force){S.syncing=true;renderTop();let changed=false;
  try{
   if(force||!BOOT||bootTick++%4===0){const b=await rpc('bootstrap',{p_token:SES.token});BOOT=b;SES.me=b.me;ls.set('kh_session',SES);ls.set('kh_boot_'+b.me.id,b);changed=true;
    // মুছে ফেলা ক্লায়েন্ট/ইউনিয়নের পুরনো এন্ট্রি ফোন থেকেও সরাও
@@ -224,7 +227,6 @@ function workerHome(){const m=me(),u=WU();
  ${gi.gaps.length?`<button class="lasth" style="width:100%;text-align:left;cursor:pointer;border-color:var(--red)" data-act="gapOpen"><span>⚠️ <b>${bn(gi.gaps.length)}টা</b> হোল্ডিং ফাঁকা: ${gapList(gi.gaps)}</span><span class="btn small red ghost">দেখুন</span></button>`:''}
  ${ringHTML(all)}<div class="stats3"><div><b>${bn(td)}</b><span>আজ</span></div><div><b>${bn(inW.length)}</b><span>${bn(S.ward)} নং ওয়ার্ডে</span></div><div class="${pendingCount()?'warnbox':''}"><b>${bn(pendingCount())}</b><span>পাঠানো বাকি</span></div></div>
  ${(()=>{const T=all.filter(e=>dayKey(e.at)===todayKey()).map(e=>e.at);return T.length&&feat('wtime')?`<p class="wtime">🕘 আজ কাজ: <b>${hm(Math.min(...T))}</b> থেকে <b>${hm(Math.max(...T))}</b></p>`:''})()}
- <div class="qgrid"><button class="qbtn" data-act="gapOpen"><i>🔢</i><span>ফাঁকা হোল্ডিং<small>সিরিয়াল চেক করুন</small></span></button><button class="qbtn" data-act="fieldPick"><i>☑️</i><span>ফর্মের ঘর<small>কী কী তথ্য নেবেন</small></span></button><button class="qbtn" data-act="formMode"><i>🪜</i><span>ফর্মের ধরন<small>${mode?'এখন: ধাপে ধাপে':'এখন: এক পাতায় সব'}</small></span></button><button class="qbtn" data-act="myStats"><i>📅</i><span>আমার হিসাব<small>দিন অনুযায়ী এন্ট্রি</small></span></button><button class="qbtn" data-act="myUnions"><i>🏛</i><span>আমার ইউনিয়ন<small>কোন ইউনিয়নে কয়টা</small></span></button>${feat('outdoor')?`<button class="qbtn ${ls.get('kh_out')?'on':''}" data-act="outT"><i>☀</i><span>রোদে দেখা<small>${ls.get('kh_out')?'এখন চালু':'লেখা মোটা ও কালো'}</small></span></button>`:''}${feat('wasum')?`<button class="qbtn" data-act="wsOpen"><i class="wai">${WAI}</i><span>হিসাব পাঠান<small>হোয়াটসঅ্যাপে আজকের কাজ</small></span></button>`:''}${mayDL()?`<button class="qbtn gold" data-act="dlOpen"><i>📥</i><span>${dlNames()} ডাউনলোড<small>ফাইল ফোনে নামান</small></span></button>`:''}</div>
  ${feat('spark')?`<div class="spark" aria-label="গত ৭ দিনের এন্ট্রি">${days.map(d=>`<div><i style="height:${d[1]?Math.max(8,d[1]/mx*100):0}%"></i><b>${bn(d[1])}</b><span>${d[0]}</span></div>`).join('')}</div>`:''}</section>
  <section class="wlist"><div class="tabs2"><button class="${view==='mine'?'on':''}" data-act="wtab" data-t="mine">আমার এন্ট্রি</button><button class="${view==='table'?'on':''}" data-act="wtab" data-t="table">তালিকা</button>${can('wardList')?`<button class="${view==='ward'?'on':''}" data-act="wtab" data-t="ward">পুরো ওয়ার্ড</button>`:''}</div>
  <input class="search" id="wq" placeholder="নাম, হোল্ডিং বা মোবাইল দিয়ে খুঁজুন" value="${esc(S.wq)}">
@@ -265,6 +267,7 @@ function keepHidden(c,raw,d){const o=Object.assign({},raw,d);delete o.skip;FIELD
 const stepMode=()=>ls.get('kh_fmode_'+me().id)==='step';
 function formHTML(u,e,preview){const c=preview?cfgOf(u):formCfg(u),f=c.fields,on=k=>f[k]&&f[k].on,req=k=>f[k]&&f[k].req,m=me(),P=e||preview?{}:pins();
  const pinBtn=k=>preview||e?'':`<label class="pin" title="পরের সব খানায় একই থাকবে"><input type="checkbox" data-pin="${k}" ${P[k]!==undefined?'checked':''}><span>সবগুলোতে একই</span></label>`;
+ const ditBtn=k=>prev?`<button type="button" class="dit" tabindex="-1" data-act="ditto" data-k="${k}">↺ আগেরটার মতো</button>`:'';
  const L=k=>`<span class="lt">${esc(f[k].label||FIELDS.find(x=>x.k===k).l)}${req(k)?' <i class="req">*</i>':''}</span>`;
  const v=(k,d)=>e?(e[k]??''):(P[k]!==undefined?P[k]:(d??''));
  const ward=e?e.ward:(m.role==='worker'?S.ward:(S.formWard||1));
@@ -279,14 +282,14 @@ function formHTML(u,e,preview){const c=preview?cfgOf(u):formCfg(u),f=c.fields,on
  ${!e&&!preview&&!step&&prev&&prev.union===u.id&&feat('same')&&pref('same')?`<button type="button" class="samebtn" data-act="sameFill"><b>↺ আগের খানার মতো</b><small>গ্রাম, ধর্ম, বাড়ির ধরন এক চাপে</small></button>`:''}${step?'<div class="stepbar"><div class="sb1"><span id="stepName">ধাপে ধাপে এন্ট্রি</span><b id="stepNo"></b></div><div class="prog"><i id="stepProg"></i></div></div>':''}
  <div class="sec"><h3 class="sh"><i>১</i>পরিচয়</h3><div class="two"><div class="fld"><span class="lt">ওয়ার্ড নং</span><select id="f_ward" aria-label="ওয়ার্ড নং">${wards.map(w=>`<option value="${w}" ${w===ward?'selected':''}>${bn(w)} নং ওয়ার্ড</option>`).join('')}</select></div>
  <div class="fld" data-f="holding">${L('holding')}<input id="f_holding" enterkeyhint="next" inputmode="numeric" value="${esc(bn(nextH))}" aria-label="হোল্ডিং নং"><small class="hint" id="dupHint">${S.preH&&!e?'ফাঁকা হোল্ডিং পূরণ করছেন':last&&!e?'আগেরটা: '+bn(last.holding)+' · '+esc(last.owner):''}</small></div></div>
- <div class="fld" data-f="village">${L('village')}<div class="chips vchips">${vill.map(x=>`<label><input type="radio" name="f_vpick" value="${esc(x)}" ${x===lastV?'checked':''}><span>${esc(x)}</span></label>`).join('')}</div><div class="withbtn"><input id="f_village" value="${esc(lastV)}" list="vlist" autocomplete="off" placeholder="অন্য গ্রাম হলে লিখুন" aria-label="গ্রাম/মহল্লা">${micBtn('f_village')}</div><datalist id="vlist">${vill.map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div>
- <div class="fld" data-f="owner">${L('owner')}<div class="withbtn"><input id="f_owner" enterkeyhint="next" value="${esc(v('owner'))}" autocomplete="off" aria-label="মালিকের নাম">${micBtn('f_owner')}</div><div class="sug" data-sfor="f_owner"></div><div class="pre">${['মোঃ','মোসাঃ','শ্রী','শ্রীমতি','বেগম'].map(p=>`<button type="button" data-act="prefix" data-for="f_owner" data-p="${p}">${p}</button>`).join('')}</div></div>`;
- if(on('guardian'))h+=`<div class="fld" data-f="guardian">${L('guardian')}<div class="gt">${chips('f_gtype',['পিতা','স্বামী'],e?e.guardianType||'পিতা':'পিতা')}</div><div class="withbtn"><input id="f_guardian" aria-label="পিতা/স্বামীর নাম" value="${esc(v('guardian'))}" autocomplete="off">${micBtn('f_guardian')}${prev?`<button type="button" class="btn small ghost" data-act="ditto" data-k="guardian">আগেরটার মতো</button>`:''}</div><div class="sug" data-sfor="f_guardian"></div><div class="pre">${['মোঃ','মৃত','শ্রী'].map(p=>`<button type="button" data-act="prefix" data-for="f_guardian" data-p="${p}">${p}</button>`).join('')}</div></div>`;
- if(on('mother'))h+=`<div class="fld" data-f="mother">${L('mother')}<div class="withbtn"><input id="f_mother" aria-label="মাতার নাম" value="${esc(v('mother'))}" autocomplete="off">${micBtn('f_mother')}${prev?`<button type="button" class="btn small ghost" data-act="ditto" data-k="mother">আগেরটার মতো</button>`:''}</div><div class="sug" data-sfor="f_mother"></div><div class="pre">${['মোসাঃ','মৃত','শ্রীমতি','বেগম'].map(p=>`<button type="button" data-act="prefix" data-for="f_mother" data-p="${p}">${p}</button>`).join('')}</div></div>`;
+ <div class="fld" data-f="village"><div class="lrow">${L('village')}${micBtn('f_village')}</div><div class="chips vchips">${vill.map(x=>`<label><input type="radio" name="f_vpick" value="${esc(x)}" ${x===lastV?'checked':''}><span>${esc(x)}</span></label>`).join('')}</div>${nmBox('f_village',lastV,'গ্রাম/মহল্লা','অন্য গ্রাম হলে লিখুন')}</div>
+ <div class="fld" data-f="owner"><div class="lrow">${L('owner')}${micBtn('f_owner')}</div>${nmBox('f_owner',v('owner'),'মালিকের নাম')}<div class="sug" data-sfor="f_owner"></div><div class="pre">${['মোঃ','মোসাঃ','শ্রী','শ্রীমতি','বেগম'].map(p=>`<button type="button" data-act="prefix" data-for="f_owner" data-p="${p}">${p}</button>`).join('')}</div></div>`;
+ if(on('guardian'))h+=`<div class="fld" data-f="guardian"><div class="lrow">${L('guardian')}${micBtn('f_guardian')}</div><div class="lrow gt">${chips('f_gtype',['পিতা','স্বামী'],e?e.guardianType||'পিতা':'পিতা')}${ditBtn('guardian')}</div>${nmBox('f_guardian',v('guardian'),'পিতা/স্বামীর নাম')}<div class="sug" data-sfor="f_guardian"></div><div class="pre">${['মোঃ','মৃত','শ্রী'].map(p=>`<button type="button" data-act="prefix" data-for="f_guardian" data-p="${p}">${p}</button>`).join('')}</div></div>`;
+ if(on('mother'))h+=`<div class="fld" data-f="mother"><div class="lrow">${L('mother')}<span class="lbt">${ditBtn('mother')}${micBtn('f_mother')}</span></div>${nmBox('f_mother',v('mother'),'মাতার নাম')}<div class="sug" data-sfor="f_mother"></div><div class="pre">${['মোসাঃ','মৃত','শ্রীমতি','বেগম'].map(p=>`<button type="button" data-act="prefix" data-for="f_mother" data-p="${p}">${p}</button>`).join('')}</div></div>`;
  if(on('mobile'))h+=`<div class="fld" data-f="mobile">${L('mobile')}<input id="f_mobile" inputmode="tel" maxlength="14" placeholder="না থাকলে খালি রাখুন" value="${esc(bn(v('mobile')))}" aria-label="মোবাইল নম্বর"></div>`;
  if(on('nid'))h+=`<div class="fld" data-f="nid">${L('nid')}<input id="f_nid" inputmode="numeric" value="${esc(bn(v('nid')))}" aria-label="জাতীয় পরিচয়পত্র নং"></div>`;
  if(on('dob'))h+=`<div class="fld" data-f="dob">${L('dob')}<input id="f_dob" inputmode="numeric" placeholder="দিন/মাস/বছর, যেমন ১৫/০৩/১৯৮০" value="${esc(bn(v('dob')))}" aria-label="জন্ম তারিখ"></div>`;
- const gx=g=>GX.filter(x=>x.g===g&&on(x.k)).map(x=>x.t==='opt'?`<div class="fld" data-f="${x.k}"><div class="lrow">${L(x.k)}${pinBtn(x.k)}</div>${chips('f_'+x.k,(c.opts[x.k]||x.o),v(x.k))}</div>`:`<div class="fld" data-f="${x.k}">${L(x.k)}<input id="f_${x.k}" ${x.t==='dig'?'inputmode="numeric"':''} autocomplete="off" value="${esc(bn(e?e[x.k]??'':''))}" aria-label="${esc(x.l)}"></div>`).join('');
+ const gx=g=>GX.filter(x=>x.g===g&&on(x.k)).map(x=>x.t==='opt'?`<div class="fld" data-f="${x.k}"><div class="lrow">${L(x.k)}${pinBtn(x.k)}</div>${chips('f_'+x.k,(c.opts[x.k]||x.o),v(x.k))}</div>`:`<div class="fld" data-f="${x.k}">${x.t==='dig'?`${L(x.k)}<input id="f_${x.k}" inputmode="numeric" autocomplete="off" value="${esc(bn(e?e[x.k]??'':''))}" aria-label="${esc(x.l)}">`:`<div class="lrow">${L(x.k)}${/houseName|para|post/.test(x.k)?micBtn('f_'+x.k):''}</div>${nmBox('f_'+x.k,bn(e?e[x.k]??'':''),x.l)}`}</div>`).join('');
  h+=gx(0);const secs=[h+'</div>'];h='';
  // কোনো ঘর চালু না থাকলে ওই অংশের শিরোনামও দেখানো হয় না
  const sec=(t,b)=>{if(b)secs.push(`<div class="sec"><h3 class="sh"><i>${bn(secs.length+1)}</i>${t}</h3>${b}</div>`)};
@@ -298,7 +301,7 @@ function formHTML(u,e,preview){const c=preview?cfgOf(u):formCfg(u),f=c.fields,on
  if(on('allowance'))h+=`<div class="fld" data-f="allowance"><div class="lrow">${L('allowance')}${pinBtn('allowance')}</div>${chips('f_allowance',['নেই','বয়স্ক ভাতা','বিধবা ভাতা','প্রতিবন্ধী ভাতা','মুক্তিযোদ্ধা ভাতা','অন্যান্য'],v('allowance'))}</div>`;
  if(on('business'))h+=`<div class="fld" data-f="business"><div class="lrow">${L('business')}${pinBtn('business')}</div>${chips('f_business',['নেই','দোকান','ব্যবসা প্রতিষ্ঠান','কারখানা'],v('business'))}</div>`;
  if(on('land'))h+=`<div class="fld" data-f="land">${L('land')}<div class="two"><input id="f_land" aria-label="জমির পরিমাণ" inputmode="decimal" value="${esc(bn(v('land')))}"><select id="f_landUnit" aria-label="জমির একক">${c.landUnits.map(x=>`<option ${v('landUnit',ls.get('kh_lu_'+m.id))===x?'selected':''}>${esc(x)}</option>`).join('')}</select></div></div>`;
- if(on('property'))h+=`<div class="fld" data-f="property"><div class="lrow">${L('property')}${pinBtn('property')}</div><input id="f_property" value="${esc(v('property'))}" aria-label="সম্পদের বিবরণ"></div>`;
+ if(on('property'))h+=`<div class="fld" data-f="property"><div class="lrow">${L('property')}${pinBtn('property')}</div>${nmBox('f_property',v('property'),'সম্পদের বিবরণ')}</div>`;
  h+=gx(1);sec('বাড়ি ও পরিবার',h);h='';
  ['value','tax','arrears'].forEach(k=>{if(on(k))h+=`<div class="fld" data-f="${k}"><div class="lrow">${L(k)}${k!=='arrears'?pinBtn(k):''}</div><input id="f_${k}" inputmode="numeric" value="${esc(v(k)===''?'':bn(v(k)))}" aria-label="${esc(FIELDS.find(x=>x.k===k).l)}"></div>`});
  if(on('prevHolding'))h+=`<div class="fld" data-f="prevHolding">${L('prevHolding')}<input id="f_prevHolding" inputmode="numeric" value="${esc(bn(v('prevHolding')))}" aria-label="পূর্বের হোল্ডিং"></div>`;
@@ -343,7 +346,7 @@ async function submitEntry(){const u=formUnion(),c=formCfg(u),m=me();const id=va
  OUT.set(row.id,row);await idbPut('outbox',row);
  if(!old){ls.set('kh_lastv_'+m.id+'_'+u.id+'_'+r.ward,r.village);ls.set('kh_lu_'+m.id,r.data.landUnit);
   const P={};$$('[data-pin]').forEach(i=>{if(i.checked){const k=i.dataset.pin;P[k]=k==='fee'?(r.data.feeAmt===0?'0':String(r.data.feeAmt)):k.startsWith('c_')?r.data.custom[k.slice(2)]:r.data[k]}});ls.set('kh_pins_'+m.id,P);
-  S.flash={h:r.holding,n:r.owner};S.ward=r.ward;S.formWard=r.ward;S.preH='';S.step=0;render();scrollTo({top:0});buzz();if(twin)toast(`সেভ হয়েছে। তবে ${bn(r.ward)} নং ওয়ার্ডে হোল্ডিং ${bn(r.holding)} আগেও আছে (${twin.owner})। আলাদা প্লেট হলে ঠিক আছে।`,'warn');else toast('সেভ হয়েছে · হোল্ডিং '+bn(r.holding),'good');setTimeout(()=>{const g=$('#f_owner');g&&g.focus({preventScroll:true})},60);setTimeout(()=>{const f=$('#flash');f&&f.remove();S.flash=null},5000)}
+  S.flash={h:r.holding,n:r.owner};S.ward=r.ward;S.formWard=r.ward;S.preH='';S.step=0;render();scrollTo({top:0});buzz();if(twin)toast(`সেভ হয়েছে। তবে ${bn(r.ward)} নং ওয়ার্ডে হোল্ডিং ${bn(r.holding)} আগেও আছে (${twin.owner})। আলাদা প্লেট হলে ঠিক আছে।`,'warn');else toast('সেভ হয়েছে · হোল্ডিং '+bn(r.holding),'good');setTimeout(()=>{fitAll();const g=$('#f_owner');g&&g.focus({preventScroll:true})},60);setTimeout(()=>{const f=$('#flash');f&&f.remove();S.flash=null},5000)}
  else{buzz();toast(old.skip?'সেভ হয়েছে · হোল্ডিং '+bn(r.holding):'সংশোধন সেভ হয়েছে','good');S.view='home';S.editId=null;S.preH='';render()}
  sync()}
 async function resizePhoto(file,mx,q){mx=mx||420;q=q||0.55;const url=URL.createObjectURL(file);const img=new Image();await new Promise((r,j)=>{img.onload=r;img.onerror=j;img.src=url});
@@ -656,7 +659,9 @@ function usageView(){if(S.cw)return collectorPage(S.cw);const U2=BOOT.users.filt
 const pageBox=()=>{const p=pageOf();return `<div class="two"><label>কাগজের মাপ<select data-pg="s">${[['A4','A4'],['Legal','Legal (লিগ্যাল)'],['A3','A3'],['Letter','Letter']].map(([k,l])=>`<option value="${k}" ${k===p.s?'selected':''}>${l}</option>`).join('')}</select></label><label>পাতা কীভাবে<select data-pg="o"><option value="l" ${p.o!=='p'?'selected':''}>আড়াআড়ি (চওড়া)</option><option value="p" ${p.o==='p'?'selected':''}>খাড়া (লম্বা)</option></select></label></div>`};
 const signSum=u=>{const s=signOf(cfgOf(u).export);return s.list.length?s.list.join(' · ')+(s.at==='page'?' (প্রতি পাতার নিচে)':' (তালিকার শেষে)'):'এখন ফাইলে স্বাক্ষরের ঘর নেই'};
 const signLine=u=>`<div class="signl"><span><b>✍ নিচে স্বাক্ষরের ঘর</b><small>${esc(signSum(u))}</small></span>${can('settings')||me().role==='admin'?`<button class="btn small ghost" data-act="signOpen" data-u="${u.id}">বদলান</button>`:''}</div>`;
-const signForm=fx=>{const s=signOf(fx);return `<div class="fybox" id="sgBox"><label class="chk"><input type="checkbox" id="sg_on" ${fx.sign?'checked':''}> <b>ফাইলের নিচে স্বাক্ষরের ঘর রাখুন</b></label><p class="muted small">যেটা লাগবে সেটায় টিক দিন। লেখা বদলে যা খুশি লিখতে পারেন, যেমন "প্রশাসনিক কর্মকর্তা"।</p><div class="sg3">${s.all.map((t,i)=>`<label class="${s.on[i]?'on':''}"><span class="chk"><input type="checkbox" data-sgu="${i}" ${s.on[i]?'checked':''}> ${['বামে','মাঝে','ডানে'][i]}</span><i></i><input data-sgt="${i}" value="${esc(t)}" aria-label="স্বাক্ষরের ঘর ${bn(i+1)}"></label>`).join('')}</div><label>কোথায় থাকবে<select id="sg_at"><option value="page" ${s.at==='page'?'selected':''}>প্রতি পাতার নিচে</option><option value="end" ${s.at==='end'?'selected':''}>শুধু তালিকার শেষে</option></select></label></div>`};
+const sgLiveH=(on,L)=>on&&L.length?sgHTML({list:L}):'<p class="muted small">স্বাক্ষরের ঘর থাকবে না</p>';
+function sgLive(){const e=$('#sgLive');if(!e)return;const fx={};signRead(fx);e.innerHTML=sgLiveH(fx.sign,fx.signT.filter((t,i)=>t&&fx.signU[i]))}
+const signForm=fx=>{const s=signOf(fx);return `<div class="fybox" id="sgBox"><label class="chk"><input type="checkbox" id="sg_on" ${fx.sign?'checked':''}> <b>ফাইলের নিচে স্বাক্ষরের ঘর রাখুন</b></label><p class="muted small">যেটা লাগবে সেটায় টিক দিন। লেখা বদলে যা খুশি লিখতে পারেন, যেমন "প্রশাসনিক কর্মকর্তা"।</p><div class="sg3">${s.all.map((t,i)=>`<label class="${s.on[i]?'on':''}"><span class="chk"><input type="checkbox" data-sgu="${i}" ${s.on[i]?'checked':''}> ${['বামে','মাঝে','ডানে'][i]}</span><i></i><input data-sgt="${i}" value="${esc(t)}" aria-label="স্বাক্ষরের ঘর ${bn(i+1)}"></label>`).join('')}</div><div class="sglive"><small>ফাইলে যেমন দেখাবে</small><div id="sgLive">${sgLiveH(fx.sign,s.list)}</div></div><label>কোথায় থাকবে<select id="sg_at"><option value="page" ${s.at==='page'?'selected':''}>প্রতি পাতার নিচে</option><option value="end" ${s.at==='end'?'selected':''}>শুধু তালিকার শেষে</option></select></label></div>`};
 const signRead=fx=>{if(!$('#sg_on'))return;fx.sign=$('#sg_on').checked;fx.signT=$$('[data-sgt]').map(i=>CONV.clean(i.value).trim());fx.signU=$$('[data-sgu]').map(i=>i.checked?1:0);fx.signAt=val('sg_at')};
 const signView=uid=>`${mtop('✍ নিচে স্বাক্ষরের ঘর')}<p class="muted small">${esc(U(uid).name)} · এই ইউনিয়নের ওয়ার্ড আর এক্সেল দুটোতেই যাবে।</p>${signForm(cfgOf(U(uid)).export)}<label class="chk"><input type="checkbox" id="sg_all"> এই ক্লায়েন্টের সব ইউনিয়নে একই রাখুন</label><div class="row end"><button class="btn ghost" data-act="closeModal">বাতিল</button><button class="btn" data-act="signSave" data-u="${uid}">সেভ করুন</button></div>`;
 const saveCfg=(u,config)=>rpc('union_save',{p_token:SES.token,p:{id:u.id,client_id:u.client_id,name:u.name,upazila:u.upazila,district:u.district,wards:u.wards,config}});
@@ -673,9 +678,9 @@ function exportView(){const adm=me().role==='admin';if(S.xcl&&!CL(S.xcl))S.xcl='
  return `${pick}<section class="panel"><div class="stept"><b>২</b> <span class="gname">${esc(u.name)}</span></div>${presetBar()}
  <div class="ph"><div class="lab">কত নম্বর ওয়ার্ড</div><div class="row"><button class="btn small ghost" data-act="xwAll" data-v="1">সবগুলো</button><button class="btn small ghost" data-act="xwAll" data-v="0">সব টিক তুলুন</button></div></div><div class="checks wards">${Array.from({length:u.wards},(_,i)=>{const n=E.filter(e=>e.ward===i+1).length;return `<label class="chk"><input type="checkbox" data-xw="${i+1}" ${(sel?sel.includes(i+1):n)?'checked':''}> ${bn(i+1)} <small>(${bn(n)})</small></label>`}).join('')}</div>
  <div class="two"><label>ফন্ট<select id="xfont">${o('unicode','ইউনিকোড',font)}${o('sutonny','SutonnyMJ (বিজয়)',font)}</select></label><label>আলাদা শিট/পাতা<select id="xsplit">${o('ward','ওয়ার্ড অনুযায়ী',split)}${o('village','গ্রাম অনুযায়ী',split)}${o('none','সব একসাথে',split)}</select></label></div>${pageBox()}${signLine(u)}${xcolSummary(u)}</section>
- ${k?`<section class="panel"><div class="stept"><b>৩</b> কোন ফাইল নেবেন</div><div class="seg xseg">${can('excel')?`<button type="button" class="${k==='xlsx'?'on':''}" data-act="xKind" data-k="xlsx"><b>📊 এক্সেল</b><small>নিচে এক্সেলের চেহারা দেখুন</small></button>`:''}${can('word')?`<button type="button" class="${k==='docx'?'on':''}" data-act="xKind" data-k="docx"><b>📄 ওয়ার্ড</b><small>নিচে ওয়ার্ডের পাতা দেখুন</small></button>`:''}</div>
- <div class="ph"><b>নামানোর পর যেমন দেখাবে</b><small class="muted" id="xcnt"></small></div><p class="muted small" id="xpinfo"></p>${font==='sutonny'?'<p class="muted small">পড়ার সুবিধার জন্য নমুনা ইউনিকোডে দেখানো হচ্ছে। ফাইলে লেখা SutonnyMJ ফন্টে যাবে।</p>':''}<div class="xzb"><small class="muted">Ctrl চেপে মাউসের চাকা ঘোরালে বড়-ছোট হবে</small><span><button type="button" data-act="xz" data-z="out" aria-label="ছোট করুন">−</button><b id="xzn"></b><button type="button" data-act="xz" data-z="in" aria-label="বড় করুন">+</button><button type="button" class="f" data-act="xz" data-z="fit">পুরোটা একসাথে</button></span></div><div class="xptabs" id="xptabs"></div><div class="xpv" id="xpv" tabindex="0" aria-label="ফাইলের নমুনা"></div>
- <div class="xgo"><button class="btn big" id="xgo" data-act="${k}">⬇ ${k==='xlsx'?'এক্সেল':'ওয়ার্ড'} ফাইল নামান</button>${feat('pdf')?'<button class="btn big ghost" data-act="pdf">🖨 PDF / প্রিন্ট</button>':''}<p class="muted small" id="xmsg" role="status"></p></div>${fontBox()}</section>`:'<p class="empty">ফাইল নামানোর অনুমতি নেই</p>'}`}
+ ${k?`<section class="panel"><div class="stept"><b>৩</b> কোন ফাইল নেবেন</div><div class="seg xseg">${can('excel')?`<button type="button" class="${k==='xlsx'?'on':''}" data-act="xKind" data-k="xlsx"><b>📊 এক্সেল</b><small>নিচে এক্সেলের চেহারা দেখুন</small></button>`:''}${can('word')?`<button type="button" class="${k==='docx'?'on':''}" data-act="xKind" data-k="docx"><b>📄 ওয়ার্ড</b><small>নিচে ওয়ার্ডের পাতা দেখুন</small></button>`:''}${feat('pdf')?`<button type="button" class="${k==='pdf'?'on':''}" data-act="xKind" data-k="pdf"><b>🖨 PDF / প্রিন্ট</b><small>প্রিন্টে যেমন আসবে দেখুন</small></button>`:''}</div>
+ <div class="ph"><b>নামানোর পর যেমন দেখাবে</b><small class="muted" id="xcnt"></small></div><p class="muted small" id="xpinfo"></p>${font==='sutonny'&&k!=='pdf'?'<p class="muted small">পড়ার সুবিধার জন্য নমুনা ইউনিকোডে দেখানো হচ্ছে। ফাইলে লেখা SutonnyMJ ফন্টে যাবে।</p>':''}<div class="xzb"><small class="muted">Ctrl চেপে মাউসের চাকা ঘোরালে বড়-ছোট হবে</small><span><button type="button" data-act="xz" data-z="out" aria-label="ছোট করুন">−</button><b id="xzn"></b><button type="button" data-act="xz" data-z="in" aria-label="বড় করুন">+</button><button type="button" class="f" data-act="xz" data-z="fit">পুরোটা একসাথে</button></span></div><div class="xptabs" id="xptabs"></div><div class="xpv" id="xpv" tabindex="0" aria-label="ফাইলের নমুনা"></div>
+ <div class="xgo"><button class="btn big" id="xgo" data-act="${k}">${k==='pdf'?'🖨 PDF বানান / প্রিন্ট করুন':`⬇ ${k==='xlsx'?'এক্সেল':'ওয়ার্ড'} ফাইল নামান`}</button><p class="muted small" id="xmsg" role="status"></p></div>${fontBox()}</section>`:'<p class="empty">ফাইল নামানোর অনুমতি নেই</p>'}`}
 const cellVal=(u,e,k,i,bnd,pad)=>CONV.clean(cellRaw(u,e,k,i,bnd,pad));
 function cellRaw(u,e,k,i,bnd,pad){const d=v=>bnd?bn(v):String(v??'');const w=US(e.by);const p2=v=>{v=String(v??'').trim();return pad&&/^\d$/.test(en(v))?'0'+en(v):v};
  switch(k){case'serial':return d(i+1);case'holding':return d(p2(en(e.holding)));case'guardian':return e.guardian?(e.guardianType==='স্বামী'&&!/^স্বামী/.test(e.guardian)?'স্বামী: ':'')+e.guardian:'';case'mobile':return d(e.mobile||'');case'nid':return d(e.nid||'');case'ward':return d(p2(e.ward));
@@ -786,23 +791,23 @@ async function dataExport(kind){if(!(kind==='pdf'?can('excel')||can('word'):can(
  try{saveBlob(await makeFile(kind,{count,groups,sg},font),fname);msg.textContent=bn(count)+'টা খানার ফাইল নামানো হয়েছে: '+fname}catch(e){msg.textContent='ফাইল বানাতে সমস্যা: '+e.message}}
 // ---- ফাইল নামানোর আগে হুবহু নমুনা: এক্সেল হলে শিট, ওয়ার্ড হলে পাতা। সারিগুলো স্ক্রল করলে ধাপে ধাপে আসে ----
 let XP=null;
-const xkind=()=>{const L=[can('excel')&&'xlsx',can('word')&&'docx'].filter(Boolean);return L.includes(S.xk)?S.xk:L[0]||''};
+const xkind=()=>{const L=[can('excel')&&'xlsx',can('word')&&'docx',feat('pdf')&&(can('excel')||can('word'))&&'pdf'].filter(Boolean);return L.includes(S.xk)?S.xk:L[0]||''};
 function xRow(g,r,cls){return r.map((v,c)=>`<td class="${g.kinds[c]==='c'?'c':''}">${esc(v)}</td>`).join('')}
 function xPreview(){const el=$('#xpv');if(!el)return;const u=U(S.xu),kind=xkind();const d=buildTables(u,'unicode',val('xsplit'));const bar=$('#xptabs');
  const btn=$('#xgo');if(btn)btn.disabled=!d.count;$('#xcnt').textContent=bn(d.count)+'টা খানা';
  if(!d.count){XP=null;bar.innerHTML='';$('#xpinfo').textContent='';el.className='xpv';el.innerHTML='<p class="empty">বাছাই করা ওয়ার্ডে কোনো খানা নেই</p>';return}
- el.scrollTop=0;el.className='xpv '+kind;
+ el.scrollTop=0;el.className='xpv '+(kind==='xlsx'?kind:'docx');
  if(kind==='xlsx'){if(!d.groups[S.xt])S.xt=0;const g=d.groups[S.xt];bar.innerHTML=d.groups.map((x,i)=>`<button type="button" class="${i===S.xt?'on':''}" data-act="xTab" data-i="${i}">${esc(x.name)}</button>`).join('');
   const n=g.widths.length,nb=g.head.length,TH={1:32,2:45,3:40,4:32};let r=0;const rn=()=>`<th class="rn">${++r}</th>`;
   const h1=g.head.map(h=>`<td class="h" ${g.fy?'rowspan="2"':''}>${esc(h)}</td>`).join('')+(g.fy?`<td class="h" colspan="${n-nb}">${esc(g.fy.title)}</td>`:'');
   el.innerHTML=`<table class="xl" style="width:${g.widths.reduce((a,w)=>a+w*7+5,40)}px"><colgroup><col style="width:40px">${g.widths.map(w=>`<col style="width:${w*7+5}px">`).join('')}</colgroup><thead><tr><th class="rn"></th>${g.widths.map((_,i)=>`<th>${colName(i)}</th>`).join('')}</tr></thead><tbody>${g.titles.map(t=>`<tr style="height:${TH[t.st]}px">${rn()}<td class="t t${t.st}" colspan="${n}">${esc(t.t)}</td></tr>`).join('')}<tr style="height:11px">${rn()}<td class="t" colspan="${n}"></td></tr><tr style="height:40px">${rn()}${h1}</tr>${g.fy?`<tr style="height:35px">${rn()}${g.fy.labels.map(l=>`<td class="h">${esc(l)}</td>`).join('')}</tr>`:''}</tbody></table>`;
   const p=pageOf(),tw=g.widths.reduce((x,w)=>x+w*7+5,0),pw=(p.w/1440-.8)*96,sc=Math.min(1,pw/tw),hh=g.titles.reduce((x,t)=>x+TH[t.st],11)+40+(g.fy?35:0)+g.rows.length*32,ph=(p.h/1440-(d.sg.list.length&&d.sg.at==='page'?1.6:1.1))*96;
-  $('#xpinfo').textContent=`${pageLbl(p)} কাগজে প্রিন্ট দিলে সব কলাম এক পাতার চওড়ায় আঁটবে${sc<.98?` (লেখা ${bn(Math.round(sc*100))}% মাপে)`:''}, এই শিটে প্রায় ${bn(Math.max(1,Math.ceil(hh*sc/ph)))} পাতা।${d.sg.list.length&&d.sg.at==='page'?' স্বাক্ষরের ঘর এক্সেলে প্রিন্ট বা Print Preview-তে দেখা যায়।':''}`;
-  const foot=d.sg.list.length&&d.sg.at==='end'?`<tr style="height:61px">${'<th class="rn"></th>'}<td class="t" colspan="${n}"></td></tr><tr style="height:60px"><th class="rn"></th><td class="t" colspan="${n}">${sgHTML(d.sg)}</td></tr>`:'';
+  $('#xpinfo').textContent=`${pageLbl(p)} কাগজে প্রিন্ট দিলে সব কলাম এক পাতার চওড়ায় আঁটবে${sc<.98?` (লেখা ${bn(Math.round(sc*100))}% মাপে)`:''}, এই শিটে প্রায় ${bn(Math.max(1,Math.ceil(hh*sc/ph)))} পাতা।${d.sg.list.length&&d.sg.at==='page'?' স্বাক্ষরের ঘর এক্সেলে প্রিন্ট বা Print Preview-তে প্রতি পাতার নিচে থাকবে।':''}`;
+  const foot=d.sg.list.length?`<tr style="height:61px">${'<th class="rn"></th>'}<td class="t" colspan="${n}"></td></tr><tr style="height:60px"><th class="rn"></th><td class="t" colspan="${n}">${sgHTML(d.sg)}</td></tr>`:'';
  XP={i:0,n:g.rows.length,step:150,foot,add(a,b){el.querySelector('tbody').insertAdjacentHTML('beforeend',g.rows.slice(a,b).map((x,j)=>`<tr style="height:32px"><th class="rn">${r+a+j+1}</th>${xRow(g,x)}</tr>`).join('')+(b>=g.rows.length?foot:''))}}}
  else{const pg=pageOf(),PW=pg.w/15,PH=pg.h/15;$('#xpinfo').textContent=`${pageLbl(pg)}।`;bar.innerHTML='';const P=wordPages(d);$('#xpinfo').textContent=`${pageLbl(pg)} কাগজে প্রায় ${bn(P.length)} পাতা।`;el.innerHTML='<div class="wpages"></div>';const box=el.firstChild;
   XP={i:0,n:P.length,step:3,add(a,b){box.insertAdjacentHTML('beforeend',P.slice(a,b).map(p=>wpHTML1(d,p,pg)).join(''))}}}
- xMore();xZoom(S.xz&&S.xzk===kind?S.xz:kind==='docx'?Math.min(1,xFit()):1);S.xzk=kind;el.onscroll=()=>{if(XP&&el.scrollTop+el.clientHeight>el.scrollHeight-900)xMore()}}
+ xMore();xZoom(S.xz&&S.xzk===kind?S.xz:kind!=='xlsx'?Math.min(1,xFit()):1);S.xzk=kind;el.onscroll=()=>{if(XP&&el.scrollTop+el.clientHeight>el.scrollHeight-900)xMore()}}
 const sgHTML=sg=>`<div class="sgs">${sg.list.map(t=>`<span><i></i>${esc(t)}</span>`).join('')}</div>`;
 const xBox=()=>{const e=$('#xpv');return e&&e.querySelector('.xl,.wpages')};
 function xFit(){const e=$('#xpv'),b=xBox();if(!b)return 1;const o=b.style.zoom;b.style.zoom=1;const w=b.offsetWidth;b.style.zoom=o;return (e.clientWidth-6)/w}
@@ -886,7 +891,8 @@ function pvPickView(){const L=BOOT.users.filter(x=>x.role!=='admin'&&x.active).s
 const PVS=[[360,740,'ছোট ফোন'],[393,851,'সাধারণ ফোন'],[430,932,'বড় ফোন']];
 async function pvOpen(id){const x=US(id);if(!x)return;let pw='';try{const d=await rpc('profile_get',{p_token:SES.token,p_id:id});pw=d.pw||''}catch(e){}
  const src='./?preview=1&u='+encodeURIComponent(x.login)+(pw?'#'+encodeURIComponent(pw):'');
- modal(`${mtop('📱 '+esc(x.name)+' এর ফোনে যেমন দেখা যায়')}<p class="muted small">${pw?'আইডি আর পাসওয়ার্ড বসানো আছে, শুধু "প্রবেশ করুন" চাপুন।':'পাসওয়ার্ড জানা নেই, তাই পাসওয়ার্ড লিখে ঢুকুন।'} এখানে যা করবেন তা আসল কাজ হিসেবে সেভ হবে।</p><div class="pvsz" role="group" aria-label="ফোনের মাপ">${PVS.map(([w,h,l],i)=>`<button type="button" class="${i===(S.pvs??1)?'on':''}" data-act="pvSize" data-i="${i}">${l}<small>${bn(w)}×${bn(h)}</small></button>`).join('')}</div><div class="pvframe" style="--w:${PVS[S.pvs??1][0]}px;--h:${PVS[S.pvs??1][1]}px"><iframe src="${src}" title="ফোনের প্রিভিউ"></iframe></div><div class="row end"><button class="btn ghost" data-act="pvOpen" data-id="${id}">আবার শুরু থেকে</button><button class="btn" data-act="closeModal">বন্ধ করুন</button></div>`)}
+ modal(`${mtop('📱 '+esc(x.name)+' এর ফোনে যেমন দেখা যায়')}<p class="muted small">${pw?'আইডি আর পাসওয়ার্ড বসানো আছে, শুধু "প্রবেশ করুন" চাপুন।':'পাসওয়ার্ড জানা নেই, তাই পাসওয়ার্ড লিখে ঢুকুন।'} এখানে যা করবেন তা আসল কাজ হিসেবে সেভ হবে।</p><div class="pvsz" role="group" aria-label="ফোনের মাপ">${PVS.map(([w,h,l],i)=>`<button type="button" class="${i===(S.pvs??1)?'on':''}" data-act="pvSize" data-i="${i}">${l}<small>${bn(w)}×${bn(h)}</small></button>`).join('')}</div><div class="pvframe" style="--w:${PVS[S.pvs??1][0]}px;--h:${PVS[S.pvs??1][1]}px"><iframe src="${src}" title="ফোনের প্রিভিউ"></iframe></div><div class="pvnav" role="group" aria-label="ফোনের বাটন"><button type="button" data-act="pvBack">◁ <span>ব্যাক</span></button><button type="button" data-act="pvHome">○ <span>হোম</span></button><button type="button" data-act="pvOpen" data-id="${id}">⟳ <span>নতুন করে</span></button></div><div class="row end"><button class="btn" data-act="closeModal">বন্ধ করুন</button></div>`)}
+function pvNav(home){const f=$('.pvframe iframe'),w=f&&f.contentWindow;try{if(!w||!w.depth||!w.depth())return toast('ফোনের প্রথম পাতায় আছেন');for(let i=0;i<9&&w.depth();i++){w.goBack();if(!home)break}w.syncNav()}catch(e){}}
 // ================= ব্যাকআপ =================
 // ১) সার্ভারে রোজ একটা (১৪ দিন থাকে)  ২) অ্যাডমিনের কম্পিউটারে রোজ একটা এক্সেল
 const dstr=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
@@ -896,16 +902,17 @@ async function bkFile(E,day){const groups=[];BOOT.unions.forEach(u=>{const L=E.f
  if(!groups.length)return 0;saveBlob(await makeXlsx({groups},DOCFONT),`খানা ব্যাকআপ ${day}.xlsx`);return E.length}
 async function bkAuto(){if(PV||!SES||!BOOT||me().role!=='admin'||!S.online||!S.lastSync)return;const k='kh_bkday',t=dstr(Date.now());
  if(S.bkSrv!==t){S.bkSrv=t;rpc('backup_run',{}).catch(()=>{S.bkSrv=''})}
- if(!bkOn()||innerWidth<900||/Android|iPhone|iPad/i.test(navigator.userAgent)||ls.get(k)===t||typeof JSZip==='undefined'||isOpen()||document.hidden)return;ls.set(k,t);
- try{const n=await bkFile(allEntries(),t);if(n)toast('🛡 আজকের ব্যাকআপ কম্পিউটারের Downloads-এ নেমেছে · '+bn(n)+'টা খানা','good');else ls.set(k,'')}catch(e){ls.set(k,'')}}
+ const rv=ENT.size+'/'+S.rev;if(!bkOn()||ls.get('kh_bkrev')===rv||innerWidth<900||/Android|iPhone|iPad/i.test(navigator.userAgent)||ls.get(k)===t||typeof JSZip==='undefined'||isOpen()||document.hidden)return;ls.set(k,t);
+ try{const n=await bkFile(allEntries(),t);if(n){ls.set('kh_bkrev',rv);toast('🛡 আজকের ব্যাকআপ Downloads-এ নেমেছে · '+bn(n)+'টা খানা। না চাইলে "সেটিং ও সুইচ" থেকে বন্ধ করুন।','good')}else ls.set(k,'')}catch(e){ls.set(k,'')}}
 setInterval(bkAuto,60e3);setTimeout(bkAuto,15e3);
-function bkView(d){const D=ls.get('kh_bkday');return `${mtop('🛡 ব্যাকআপ')}<div class="accr bk1"><div><b>এই কম্পিউটারে রোজ একটা এক্সেল নামুক</b><small>দিনে প্রথমবার অ্যাপ খুললে নিজে থেকেই Downloads-এ নামে। সব ইউনিয়নের সব তথ্য থাকে।${D?' শেষ নেমেছে: '+bn(D.split('-').reverse().join('/')):''}</small></div><label class="swl"><span class="sw"><input type="checkbox" id="bkAuto" aria-label="রোজ এক্সেল ব্যাকআপ" ${bkOn()?'checked':''}><span></span></span></label></div>
+const bkSw=()=>accr('রোজ অটো ব্যাকআপ এই কম্পিউটারে নামুক','চালু থাকলে দিনে একবার সব তথ্যের এক্সেল Downloads-এ নামে, তা-ও শুধু নতুন কাজ হলে। বন্ধ রাখলেও সার্ভারের রোজকার ব্যাকআপ চলতে থাকবে।',sw('data-bkauto',bkOn(),'রোজ অটো ব্যাকআপ'));
+function bkView(d){return `${mtop('🛡 ব্যাকআপ')}<div class="bk1">${bkSw()}</div>
  <button class="btn wide" data-act="bkNow">⬇ এখনই সব ডাটার এক্সেল নামান</button>
  <div class="lab">সার্ভারে রাখা ব্যাকআপ <small class="muted">(রোজ একটা, ১৪ দিন থাকে)</small></div>${!d?'<p class="muted small">দেখা হচ্ছে…</p>':d.err?`<p class="banner bad">${esc(d.err)}</p>`:(d.rows||[]).map(r=>`<div class="urow"><div><b>${bn(r.day.split('-').reverse().join('/'))}</b><small>${bn(r.n)}টা খানা · ${when(r.at)}</small></div><span class="row"><button class="btn small ghost" data-act="bkGet" data-d="${r.day}">এক্সেল নামান</button><button class="btn small ghost" data-act="bkRes" data-d="${r.day}">মোছা খানা ফেরত আনুন</button></span></div>`).join('')||'<p class="muted small">এখনো ব্যাকআপ হয়নি</p>'}
  ${d&&d.db?`<p class="muted small">সার্ভারে জায়গা লেগেছে ${bn((d.db/1048576).toFixed(0))} MB, ফ্রি সীমা ৫০০ MB। খানার ছবি ব্যাকআপে থাকে না, শুধু লেখা তথ্য থাকে।</p>`:''}<div class="row end"><button class="btn ghost" data-act="closeModal">বন্ধ করুন</button></div>`}
 async function bkOpen(){modal(bkView());let d;try{await rpc('backup_run',{});d=await rpc('backup_list',{p_token:SES.token})}catch(e){d={err:e.net?'নেট নেই':/backup|schema|function/i.test(String(e.message||e.code||''))?'আগে Supabase-এ নতুন setup.sql চালাতে হবে।':errText(e)}}if(isOpen())setModal(bkView(d))}
 // নতুন আপডেট
-const APPV='2.3';let UPD=null;const isAdm=()=>{const m=me();return m&&m.role==='admin'};
+const APPV='2.4';let UPD=null;const isAdm=()=>{const m=me();return m&&m.role==='admin'};
 async function deployedV(){try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(r.ok)return await r.json()}catch(e){}return null}
 // ক্লায়েন্টরা শুধু অ্যাডমিনের পাঠানো আপডেট পায়; অ্যাডমিন নিজে নতুন তৈরি ভার্সন আগে দেখতে পান
 async function checkUpd(){if(PV||!navigator.onLine)return;try{let j=null;
@@ -928,22 +935,26 @@ async function pubView(){const [d,r]=await Promise.all([deployedV(),rpc('release
  <div class="row end"><button class="btn ghost" data-act="closeModal">পরে</button><button class="btn" data-act="pubGo" data-v="${esc(dv)}">🚀 সবাইকে আপডেট পাঠান</button></div>`}`}
 function menuView(){const m=me();const cl=CL(m.client_id);const ph=ls.get('kh_photo_'+m.id);const w=m.role==='worker';const u=w&&WU();
  const it=(act,i,t,sub,cls)=>`<button class="mrow ${cls||''}" data-act="${act}"><i>${i}</i><span><b>${t}</b><small>${sub}</small></span></button>`;
- return `<div class="mhead"><button class="av big" data-act="profile" aria-label="আমার প্রোফাইল">${ph?`<img src="${ph}" alt="">`:ini(m.name)}</button><div><h3>${esc(m.name)}</h3><p class="muted">${w?'':((m.perms||{}).head&&m.role==='supervisor'?'প্রধান':ROLE[m.role])+(cl&&cl.name!==m.name?' · '+esc(cl.name):'')+'<br>'}আইডি: <b>${esc(m.login)}</b></p></div></div>${headCard(m)}<div class="menu">
- ${it('profile','👤','আমার প্রোফাইল','নাম, ঠিকানা, ফোন, এনআইডি, ছবি')}
+ return `<div class="mhead"><button class="ibtn mx" data-act="closeModal" aria-label="ফিরে যান">←</button><button class="av big" data-act="profile" aria-label="আমার প্রোফাইল">${ph?`<img src="${ph}" alt="">`:ini(m.name)}</button><div><h3>${esc(m.name)}</h3><p class="muted">${w?'':((m.perms||{}).head&&m.role==='supervisor'?'প্রধান':ROLE[m.role])+(cl&&cl.name!==m.name?' · '+esc(cl.name):'')+'<br>'}আইডি: <b>${esc(m.login)}</b></p></div></div>${headCard(m)}<div class="menu">
+ ${w?'<div class="mgr">কাজ</div>':''}
  ${w?it('myUnions','🏛','আমার ইউনিয়ন',bn(myUnions().length)+'টা ইউনিয়ন · কোনটায় কয়টা এন্ট্রি, যোগ বা সংশোধন'):''}
  ${w&&u?it('wardPickMine','🗺','আমার ওয়ার্ড','কোন কোন ওয়ার্ডে কাজ করবেন · সবগুলো একসাথেও বাছা যায়'):''}
  ${w&&u?it('fieldPick','☑️','ফর্মে কী কী তথ্য থাকবে','টিক দেওয়া ঘরগুলোই ফর্মে আসবে · দ্রুত কাজের জন্য'):''}
  ${w?it('formMode','🪜','ফর্মের ধরন',stepMode()?'এখন: ধাপে ধাপে (একটা একটা ঘর)':'এখন: এক পাতায় সব ঘর'):''}
  ${w&&u?it('gapOpen','🔢','ফাঁকা হোল্ডিং চেক','হোল্ডিং নম্বর সিরিয়াল অনুযায়ী কোনটা বাদ আছে'):''}
+ <div class="mgr">হিসাব ও ফাইল</div>
  ${it('myStats','📅','আমার এন্ট্রির হিসাব','কোন তারিখে কতটা খানা এন্ট্রি করেছেন')}
+ ${w&&feat('wasum')?it('wsOpen','📄','আজকের হিসাব হোয়াটসঅ্যাপে পাঠান','এক চাপে লেখা তৈরি হয়ে যাবে'):''}
  ${mayDL()?it('dlOpen','📥',dlNames()+' ফাইল ডাউনলোড করুন','আপনার এন্ট্রির ফাইল ফোনে নামান'):''}
+ <div class="mgr">সেটিং</div>
+ ${w&&feat('outdoor')?it('outT','☀','রোদে দেখার মোড',ls.get('kh_out')?'এখন চালু · বন্ধ করতে চাপুন':'রোদে লেখা মোটা আর কালো দেখাবে'):''}
+ ${it('profile','👤','আমার প্রোফাইল','নাম, ঠিকানা, ফোন, এনআইডি, ছবি')}
  ${it('credOpen','🔑','ইউজার আইডি ও পাসওয়ার্ড বদলান','নিজের আইডি ও পাসওয়ার্ড নিজে বদলান')}
  ${!w&&mayDE()?it('deOpen','✏️','ইউনিয়নে ডাটা এন্ট্রি করুন','তথ্য সংগ্রহকারীর মতো একই ফর্মে খানা যোগ করুন'):''}
  ${m.role==='admin'?it('pubOpen','🚀','ক্লায়েন্টকে আপডেট পাঠান','নতুন ভার্সন সবার ফোনে পাঠান'):''}
  ${m.role==='admin'?it('pvPick','📱','ফোনে যেমন দেখা যায়','যেকোনো আইডি দিয়ে ফোনের মাপে অ্যাপ দেখুন'):''}
  ${m.role==='admin'?it('bkOpen','🛡','ব্যাকআপ','রোজ অটো ব্যাকআপ, নামানো আর ফেরত আনা'):''}
  ${it('mySet','⚙','আমার সেটিং',(w?'ফোনের নাম, ':'')+'রোদের মোড, নোটিফিকেশন, কাঁপুনি')}
- ${w&&feat('wasum')?it('wsOpen','📄','আজকের হিসাব হোয়াটসঅ্যাপে পাঠান','এক চাপে লেখা তৈরি হয়ে যাবে'):''}
  ${it('trashOpen','🗑','রিসাইকেল বিন','মুছে ফেলা জিনিস ৩০ দিন পর্যন্ত ফেরত আনা যায়')}
  ${it('themeOpen','🎨','থিম ও লেখার মাপ','সাদা বা নেভি ডার্ক · লেখা ছোট, সাধারণ, বড়')}
  ${it('about','ℹ','অ্যাপ সম্পর্কে',esc(BRAND.en)+' · সংস্করণ '+esc(BRAND.ver))}
@@ -1041,7 +1052,7 @@ const stepFlds=()=>$$('#entryForm .fld').filter(f=>f.dataset.f);
 function showStep(i){const F=stepFlds();if(!F.length)return;S.step=Math.max(0,Math.min(i,F.length-1));F.forEach((f,j)=>f.classList.toggle('cur',j===S.step));
  $$('#entryForm .sec').forEach(x=>x.classList.toggle('hascur',!!x.querySelector('.fld.cur')));const fm=$('#entryForm');fm.classList.toggle('laststep',S.step===F.length-1);
  $('#stepName').textContent='ধাপে ধাপে এন্ট্রি';$('#stepNo').textContent=bn(S.step+1)+' / '+bn(F.length);$('#stepProg').style.width=((S.step+1)/F.length*100)+'%';$('#stepPrev').disabled=S.step===0;
- const inp=F[S.step].querySelector('input:not([type=hidden]):not([type=radio]):not([type=checkbox]):not([type=file]),textarea');scrollTo({top:0});if(inp)setTimeout(()=>{inp.focus({preventScroll:true});if(inp.id==='f_owner'||inp.id==='f_guardian'||inp.id==='f_mother')suggest(inp)},40)}
+ const inp=F[S.step].querySelector('input:not([type=hidden]):not([type=radio]):not([type=checkbox]):not([type=file]),textarea');scrollTo({top:0});setTimeout(fitAll,0);if(inp)setTimeout(()=>{inp.focus({preventScroll:true});if(inp.id==='f_owner'||inp.id==='f_guardian'||inp.id==='f_mother')suggest(inp)},40)}
 function stepNext(){const F=stepFlds(),cur=F[S.step];if(!cur)return;const k=cur.dataset.f;const u=formUnion(),c=formCfg(u);const r=readForm(c);const has=hasOf(r);
  const req=k.startsWith('c_')?(c.custom.find(x=>'c_'+x.k===k)||{}).req&&!r.data.custom[k.slice(2)]:c.fields[k]&&c.fields[k].req&&!has[k];
  if(req){cur.classList.add('bad');toast('এই ঘরটা পূরণ করুন','bad');return}if(S.step<F.length-1)showStep(S.step+1)}
@@ -1057,7 +1068,12 @@ function suggest(inp){const box=document.querySelector(`.sug[data-sfor="${inp.id
  else if(sp&&done.length){const ow=inp.id!=='f_owner'?val('f_owner').split(/\s+/).filter(x=>x&&!NAMEP.test(x)):[];const own=ow.length>1?ow[ow.length-1]:'';
   out=[own,...[...NDICT.last.entries()].sort((a,b)=>b[1]-a[1]).map(x=>x[0])].filter(x=>x&&!done.includes(x))}
  out=[...new Set(out)].slice(0,6);box.innerHTML=out.map(w=>`<button type="button" tabindex="-1" data-act="sugPick" data-for="${inp.id}" data-w="${esc(w)}">${esc(w)}</button>`).join('')}
-function fixEntry(){if($('#entryForm.stepmode'))showStep(S.step||0);$$('#entryForm input[type=radio],#entryForm input[type=checkbox],#entryForm .pre button,#entryForm .withbtn button').forEach(x=>x.tabIndex=-1);$$('#entryForm input:not([type=hidden]):not([type=file]):not([type=radio]):not([type=checkbox])').forEach(x=>x.setAttribute('enterkeyhint','next'))}
+// নামের ঘর: পুরো চওড়া, নাম বড় হলে লেখা একটু ছোট হয় আর ঘর নিচে বাড়ে, তাই পুরো নাম সব সময় দেখা যায়
+const nmBox=(id,v,label,ph)=>`<textarea class="nm" id="${id}" rows="1" enterkeyhint="next" autocomplete="off" aria-label="${esc(label)}" ${ph?`placeholder="${esc(ph)}"`:''}>${esc(v??'')}</textarea>`;
+function fitNm(t){if(!t.offsetParent)return;t.classList.remove('lg');t.style.height='0';const one=parseFloat(getComputedStyle(t).minHeight)||46;if(t.scrollHeight>one+6)t.classList.add('lg');t.style.height=Math.max(one,t.scrollHeight+4)+'px'}
+const fitAll=()=>$$('textarea.nm').forEach(fitNm);
+document.addEventListener('click',()=>{if($('textarea.nm'))setTimeout(fitAll,0)});addEventListener('resize',fitAll);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fitAll);
+function fixEntry(){setTimeout(fitAll,0);if($('#entryForm.stepmode'))showStep(S.step||0);$$('#entryForm input[type=radio],#entryForm input[type=checkbox],#entryForm .pre button,#entryForm .withbtn button').forEach(x=>x.tabIndex=-1);$$('#entryForm input:not([type=hidden]):not([type=file]):not([type=radio]):not([type=checkbox])').forEach(x=>x.setAttribute('enterkeyhint','next'))}
 // ================= v2.3 =================
 // ---- অন/অফ সুইচ: সবার জন্য একবারে, দরকার হলে ক্লায়েন্ট ধরে আলাদা ----
 const FEATG=[['📱','কর্মীর ফোন',[['target','দিনের লক্ষ্যের চাকা','আজ কয়টা হলো আর কয়টা বাকি'],['submit','ইউনিয়ন জমা দেওয়ার বাটন','কাজ শেষ হলে কর্মী জমা দেন, আপনি বুঝে নেন'],['voice','মুখে বলে নাম লেখা','নামের ঘরের পাশে মাইক, নেট লাগে'],['same','"আগের খানার মতো" বাটন','গ্রাম, ধর্ম, বাড়ির ধরন এক চাপে বসে'],['sugg','নামের সাজেশন','পাটোয়ারী, হাওলাদার এসব নিচে আসে'],['dupwarn','একই হোল্ডিং আবার লিখলে সতর্কতা','সেভ আটকায় না, শুধু জানায়'],['vib','সেভ হলে হালকা কাঁপুনি','কর্মী নিজেও বন্ধ করতে পারেন'],['outdoor','রোদে দেখার মোড','কালো-সাদা মোটা লেখা, এক চাপে চালু'],['onboard','নতুন কর্মীর জন্য ৪ ধাপের শেখানো পাতা','যাঁর একটাও এন্ট্রি নেই শুধু তাঁকে একবার দেখায়'],['wasum','দিনের হিসাব হোয়াটসঅ্যাপে','এক চাপে লেখা তৈরি'],['wtime','আজ কয়টা থেকে কয়টা কাজ','হোমে সময় দেখায়'],['spark','৭ দিনের গ্রাফ','হোমের নিচে']]],
@@ -1076,7 +1092,7 @@ const taka=n=>bn(Math.round(+n||0).toLocaleString('en-IN'))+' ৳';
 function setsView(){const c=S.setC&&CL(S.setC);if(S.setC&&!c)S.setC='';const cid=c?c.id:'';const nt=setts().notice||{};const ov=c?(c.config||{}).feat||{}:{};
  return `<section class="ph"><div><h2 style="margin:0">⚙ সেটিং ও সুইচ</h2><small class="muted">কোনটা চালু থাকবে কোনটা বন্ধ, সব এখান থেকে। চাপ দিলেই সেভ হয়।</small></div></section>
  <div class="dgrid"><section class="panel"><h3>📣 সবার অ্যাপে নোটিশ</h3><p class="muted small">এখানে যা লিখবেন সবার অ্যাপের একদম উপরে দেখাবে। যেমন "কাল ৫ নং ওয়ার্ড শুরু করবেন"।</p><textarea id="ntT" rows="3" maxlength="300" placeholder="নোটিশ লিখুন">${esc(nt.t||'')}</textarea><label>কারা দেখবে<select id="ntC"><option value="">সবাই</option>${BOOT.clients.map(x=>`<option value="${x.id}" ${nt.c===x.id?'selected':''}>শুধু ${esc(x.name)}-এর লোকেরা</option>`).join('')}</select></label><div class="row end">${nt.t?'<button class="btn ghost" data-act="ntOff">নোটিশ তুলে নিন</button>':''}<button class="btn" data-act="ntSave">নোটিশ দেখান</button></div>${nt.t?`<p class="muted small">এখন দেখানো হচ্ছে · ${when(nt.at)} থেকে</p>`:''}</section>
- <section class="panel"><h3>🎯 দিনের লক্ষ্য</h3><p class="muted small">একজন কর্মী এক ফোনে দিনে কয়টা খানা করবেন। ফোনে একটা চাকায় দেখাবে কয়টা হলো, কয়টা বাকি। খালি রাখলে দেখাবে না। কোনো ক্লায়েন্টের আলাদা লক্ষ্য থাকলে সেটা ক্লায়েন্টের ⋮ মেনু থেকে দিন।</p><div class="withbtn"><input id="setTg" inputmode="numeric" placeholder="যেমন ৮০" value="${setts().target?bn(setts().target):''}"><button class="btn" data-act="tgAll">সেভ করুন</button></div></section></div>
+ <section class="panel"><h3>🎯 দিনের লক্ষ্য</h3><p class="muted small">একজন কর্মী এক ফোনে দিনে কয়টা খানা করবেন। ফোনে একটা চাকায় দেখাবে কয়টা হলো, কয়টা বাকি। খালি রাখলে দেখাবে না। কোনো ক্লায়েন্টের আলাদা লক্ষ্য থাকলে সেটা ক্লায়েন্টের ⋮ মেনু থেকে দিন।</p><div class="withbtn"><input id="setTg" inputmode="numeric" placeholder="যেমন ৮০" value="${setts().target?bn(setts().target):''}"><button class="btn" data-act="tgAll">সেভ করুন</button></div><h3 style="margin-top:20px">🛡 রোজকার ব্যাকআপ</h3>${bkSw()}<button class="btn small ghost" data-act="bkOpen">সব ব্যাকআপ দেখুন</button></section></div>
  <section class="panel"><div class="ph"><h3>🎛 অন / অফ সুইচ</h3><select id="setC" aria-label="কার জন্য" style="max-width:320px"><option value="">সব ক্লায়েন্টের জন্য</option>${BOOT.clients.map(x=>`<option value="${x.id}" ${x.id===cid?'selected':''}>শুধু ${esc(x.name)}</option>`).join('')}</select></div>
  ${c?`<p class="muted small"><b>${esc(c.name)}</b>-এর জন্য আলাদা করে ঠিক করছেন। যেটা আলাদা করা হয়েছে সেখানে "আলাদা" লেখা থাকে।${Object.keys(ov).length?' <button class="btn small ghost" data-act="ftClr">আলাদা সেটিং তুলে সবার মতো করুন</button>':''}</p>`:''}
  <div class="ftg">${FEATG.filter((g,i)=>!c||!i).map(([i,t,L])=>`<div><h4>${i} ${t}</h4>${L.map(([k,l,s])=>accr(esc(l)+(ov[k]!=null?' <span class="tag amb">আলাদা</span>':''),s,sw(`data-ft="${k}"`,c?feat(k,cid):(setts().feat||{})[k]!==0&&(setts().feat||{})[k]!==false,l))).join('')}</div>`).join('')}</div></section>`}
@@ -1201,12 +1217,32 @@ function evNow(){const m=me(),L=[];const n=setts().notice;if(n&&n.t&&m.role!=='a
 async function notifTick(){if(PV||!SES||!BOOT||!me())return;const k='kh_ev_'+me().id,L=evNow(),was=ls.get(k);ls.set(k,L.map(x=>x[0]));if(!was||!notifOn())return;const nw=L.filter(x=>!was.includes(x[0])).slice(0,4);if(!nw.length)return;const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration().catch(()=>null);
  nw.forEach(([t,h,b])=>{const o={body:b,icon:'logo-192.png',badge:'logo-96.png',tag:t};try{if(reg&&reg.showNotification)reg.showNotification(h,o);else new Notification(h,o)}catch(e){}})}
 // ---- মুখে বলে লেখা ----
-let SR=null;
-function micStart(b){const R=window.SpeechRecognition||window.webkitSpeechRecognition,i=$('#'+b.dataset.for);if(!R||!i)return;if(SR){SR.abort();SR=null;return}if(!navigator.onLine)return toast('মুখে বলে লিখতে নেট লাগবে','bad');
- const r=SR=new R();r.lang='bn-BD';r.interimResults=true;r.maxAlternatives=1;const was=i.value.trim();b.classList.add('on');let ok=false;
- r.onresult=ev=>{let s='';for(const x of ev.results)s+=x[0].transcript;ok=true;s=CONV.clean(s).replace(/[।.]+$/,'').trim();i.value=(was?was+' ':'')+(i.inputMode==='numeric'?bn(s):s);i.dispatchEvent(new Event('input',{bubbles:true}))};
- r.onerror=e=>{if(e.error==='not-allowed')toast('মাইকের অনুমতি দিন','bad');else if(e.error!=='aborted')toast('শোনা যায়নি, আবার বলুন','bad')};r.onend=()=>{b.classList.remove('on');if(SR===r)SR=null;if(ok&&i.id==='f_village')$$('input[name="f_vpick"]').forEach(x=>x.checked=x.value===i.value)};try{r.start()}catch(e){SR=null;b.classList.remove('on')}}
-const micBtn=id=>feat('voice')&&pref('voice')&&canVoice()?`<button type="button" class="mic" tabindex="-1" data-act="mic" data-for="${id}" aria-label="মুখে বলে লিখুন" title="মুখে বলে লিখুন">🎤</button>`:'';
+// দ্রুত: কথা বলার সাথে সাথেই লেখা ঘরে আসে, থামার এক সেকেন্ড পরেই শেষ ধরে নেয়, সার্ভারের শেষ জবাবের জন্য বসে থাকতে হয় না।
+// নির্ভুল: একই কথার কয়েকটা সম্ভাব্য বানানের মধ্যে যেটার নাম এই ইউনিয়নে আগে এসেছে সেটা নেওয়া হয়, বাকিগুলো নিচে চাপ দিয়ে বাছা যায়।
+let SR=null,VW=null;
+const VNAMES=new Set('আব্দুর আব্দুল আবদুল আবদুর আবুল আবু রহমান রহিম করিম ইসলাম হোসেন হোসাইন হাসান আহমেদ আহমদ আলী আলম মিয়া মিয়া খান শেখ সরকার চৌধুরী ভূঁইয়া ভূঁইয়া পাটোয়ারী পাটোয়ারী পাটওয়ারী হাওলাদার তালুকদার মোল্লা মৃধা গাজী বেপারী ব্যাপারী সিকদার শিকদার মজুমদার প্রধান মাতব্বর ফকির কাজী সৈয়দ সৈয়দ দাস রায় রায় চন্দ্র কুমার রানী রাণী সাহা পাল শীল ঘোষ দেবনাথ মন্ডল মণ্ডল বিশ্বাস বেগম খাতুন আক্তার আকতার সুলতানা পারভীন নাহার বানু বিবি খানম জাহান ফাতেমা আমেনা রহিমা করিমা সালমা নাসিমা শাহনাজ রোকেয়া রোকেয়া হালিমা মরিয়ম মরিয়ম জাহানারা হাসিনা রাবেয়া রাবেয়া মমতাজ রফিকুল নুরুল মঞ্জুরুল নজরুল শফিকুল আমিনুল সিরাজুল জহিরুল মনিরুল কামরুল সাইফুল তাজুল শহিদুল আনোয়ার আনোয়ার দেলোয়ার দেলোয়ার মোশাররফ মোস্তফা ইব্রাহিম ইসমাইল ইউসুফ ইকবাল জাকারিয়া জাকারিয়া জাকির কামাল জামাল কবির কাদের খালেক মালেক মান্নান হান্নান সাত্তার জব্বার গফুর লতিফ মজিদ রশিদ হামিদ আজিজ সোবহান সুফিয়া সুফিয়া শরীফ মোহাম্মদ মোঃ মোসাঃ শ্রী শ্রীমতি মৃত'.split(' ').map(x=>x.normalize('NFC')));
+const vClean=t=>CONV.clean(t).replace(/[।.,?!]+/g,' ').replace(/\s+/g,' ').trim().replace(/^(মো|মোহ|এমডি)\s+(?=\S)/,'মোঃ ').replace(/^(মোছা|মোসা|মোছাঃ)\s+(?=\S)/,'মোসাঃ ').replace(/^মিত্র?ত\s+(?=\S)/,'মৃত ');
+const vScore=t=>{const D=NDICT;let n=0;const w=t.split(' ').filter(Boolean);w.forEach(x=>{const c=D?D.all.get(x)||0:0;n+=c?2+Math.min(1,c/10):VNAMES.has(x)?1.5:/[A-Za-z0-9]/.test(x)?-1:0});return w.length?n/w.length:0};
+function vStop(v,abort){if(!v||v.off)return;v.off=1;clearTimeout(v.tm);clearTimeout(v.mx);v.b.classList.remove('on');v.b.setAttribute('aria-pressed','false');if(SR===v)SR=null;try{abort?v.r.abort():v.r.stop()}catch(e){}}
+function micStart(b){const R=window.SpeechRecognition||window.webkitSpeechRecognition,i=$('#'+b.dataset.for);if(!R||!i)return;
+ if(SR){const same=SR.b===b;vStop(SR);if(same)return}
+ if(VW){VW.dead=1;try{VW.r.abort()}catch(e){}}
+ if(!navigator.onLine)return toast('মুখে বলে লিখতে নেট লাগবে','bad');if(!NDICT&&formUnion())NDICT=nameDict(formUnion().id);
+ // আগের লেখাটাও মুখে বলা হলে আবার বললে সেটা বদলে যায়; হাতে লেখা থাকলে তার পরে যোগ হয়
+ const was=i.dataset.vv&&i.dataset.vv===i.value.trim()?i.dataset.vw||'':i.value.trim();const loc=i.id==='f_village'||/houseName|para|post/.test(i.id);
+ const r=new R(),v=SR=VW={r,b,i,off:0,dead:0,last:''};r.lang='bn-BD';r.interimResults=true;r.continuous=false;r.maxAlternatives=5;
+ const put=t=>{const pre=was&&t.startsWith(was+' ')?'':was;const x=(pre?pre+' ':'')+t;i.value=x;v.last=x.trim();i.dataset.vv=v.last;i.dataset.vw=was;fitNm(i);i.closest('.fld')&&i.closest('.fld').classList.remove('bad');if(i.id==='f_village')$$('input[name="f_vpick"]').forEach(q=>q.checked=q.value===i.value.trim())};
+ r.onresult=ev=>{if(v.dead||!i.isConnected)return;if(v.last&&i.value.trim()!==v.last)return; // এর মধ্যে হাতে বদলালে আর হাত দেওয়া হয় না
+  let t='',fin=true,alts=[];for(const x of ev.results){const y=x[0].transcript.trim();if(!x.isFinal)fin=false;t=y.startsWith(t)?y:t+' '+y}
+  t=vClean(t);if(!t)return;
+  if(fin&&ev.results.length===1){alts=[...new Set([...ev.results[0]].map(a=>vClean(a.transcript)).filter(Boolean))];if(!loc&&alts.length>1){const best=alts.map((a,n)=>[a,vScore(a)-n*.15]).sort((a,c)=>c[1]-a[1])[0][0];t=best}}
+  put(t);clearTimeout(v.tm);
+  if(fin){const o=alts.filter(a=>a!==t).slice(0,3),bx=document.querySelector(`.sug[data-sfor="${i.id}"]`);if(bx&&o.length)bx.innerHTML='<small>এটা নাকি?</small>'+o.map(a=>`<button type="button" tabindex="-1" data-act="vAlt" data-for="${i.id}" data-w="${esc(a)}">${esc(a)}</button>`).join('');vStop(v)}
+  else if(!v.off)v.tm=setTimeout(()=>vStop(v),1000)};
+ r.onerror=e=>{if(v.dead)return;if(e.error==='not-allowed'||e.error==='service-not-allowed')toast('মাইকের অনুমতি দিন','bad');else if(e.error==='network')toast('নেট দুর্বল, আবার চেষ্টা করুন','bad');else if(e.error!=='aborted'&&!v.last)toast('শোনা যায়নি, আবার বলুন','bad')};
+ r.onend=()=>{vStop(v);if(VW===v)VW=null};
+ const go=n=>{if(v.off||v.dead)return;try{r.start()}catch(e){if(n<6)setTimeout(()=>go(n+1),120);else vStop(v)}};b.classList.add('on');b.setAttribute('aria-pressed','true');v.mx=setTimeout(()=>vStop(v),15000);go(0)}
+const micBtn=id=>feat('voice')&&pref('voice')&&canVoice()?`<button type="button" class="mic" tabindex="-1" data-act="mic" data-for="${id}" aria-label="মুখে বলে লিখুন" title="মুখে বলে লিখুন">🎤<span class="m0">বলুন</span><span class="m1">শুনছি…</span></button>`:'';
 // ---- আগের খানার মতো ----
 const LIKE={r:['house','latrine','tubewell','electricity','religion','floors','animals'],t:['village','para','post','landUnit']};
 function sameFill(){const u=formUnion(),p=allEntries().filter(x=>x.by===me().id&&x.union===u.id).sort((a,b)=>b.at-a.at)[0];if(!p)return;const L=[];
@@ -1273,7 +1309,7 @@ async function act23(A,b){const D=b.dataset;switch(A){
  case'tgAll':{const n=parseInt(en(val('setTg')))||null;await setSave({target:n},n?'লক্ষ্য সেভ হয়েছে':'লক্ষ্য তুলে নেওয়া হয়েছে');render();break}
  case'ftClr':await cliSave(S.setC,{feat:null},'এখন সবার মতো');render();break;
  case'mySet':modal(mySetView());break;
- case'outT':ls.set('kh_out',!ls.get('kh_out'));applyOut();render();break;
+ case'outT':ls.set('kh_out',!ls.get('kh_out'));applyOut();closeModal();render();toast(ls.get('kh_out')?'রোদে দেখার মোড চালু':'রোদে দেখার মোড বন্ধ','good');break;
  case'devNm':{try{const x=D.id?US(D.id):me(),n=val(D.in);await rpc('dev_name',{p_token:SES.token,p_id:D.id||null,p_dev:D.dev,p_name:n});x.devn=Object.assign({},x.devn,{[D.dev]:n||undefined});toast('ফোনের নাম সেভ হয়েছে','good');if(D.id){closeModal();render()}sync(true)}catch(e){toast(errText(e),'bad')}break}
  case'devNmOpen':modal(`${mtop('📱 ফোনের নাম')}<label>এই ফোনটা কার<input id="dvN2" maxlength="40" value="${esc(devNm(US(D.id),D.dev))}" placeholder="যেমন রহিমের ফোন"></label><div class="row end"><button class="btn ghost" data-act="closeModal">বাতিল</button><button class="btn" data-act="devNm" data-id="${D.id}" data-dev="${D.dev}" data-in="dvN2">সেভ করুন</button></div>`);break;
  case'hand':await handDo(D.u,D.m);break;
@@ -1298,7 +1334,7 @@ async function act23(A,b){const D=b.dataset;switch(A){
  case'ccSave':{const n=id=>parseInt(en(val(id)))||null,nm=val('ccB'),lg=val('ccG');b.disabled=true;if(await cliSave(D.id,{limit:n('ccL'),target:n('ccT'),brand:nm||lg?{name:nm,logo:lg}:null},'সেভ হয়েছে'))closeModal();else b.disabled=false;render();break}
  case'idCard':idCardOpen(D.id);break;case'idcImg':idCardImg();break;case'idcCopy':cp(cardText(IDC));break;
  case'wsOpen':modal(sumView());break;case'wsCopy':cp($('#wsT').value);break;case'wsGo':window.open(waTo($('#wsT').value,D.p),'_blank','noopener');break;
- case'mic':micStart(b);break;case'sameFill':sameFill();break;
+ case'mic':micStart(b);break;case'vAlt':{const i=$('#'+D.for),w=i.dataset.vw||'';i.value=(w?w+' ':'')+D.w;i.dataset.vv=i.value;b.parentNode.innerHTML='';fitNm(i);break}case'sameFill':sameFill();break;
  case'obOpen':S.ob=0;setModal(obView());break;case'obGo':S.ob=(S.ob||0)+ +D.i;if(S.ob>=OB.length)closeModal();else setModal(obView());break;
  case'preUse':await presetUse(D.id);break;case'preDel':ask('এই সেটিং মুছবেন?','মুছুন',async()=>{await setSave({presets:(setts().presets||[]).filter(p=>p.id!==D.id)},'মোছা হয়েছে');render()});break;
  case'preNew':modal(`${mtop('এখনকার সেটিং নাম দিয়ে রাখুন')}<p class="muted small">কলাম, ফন্ট, কাগজের মাপ, স্বাক্ষর সব মনে থাকবে। পরে যেকোনো ইউনিয়নে এক চাপে বসবে।</p><label>নাম<input id="preN" maxlength="40" placeholder="যেমন বড় কার্ড"></label><p class="err" id="preE"></p><div class="row end"><button class="btn ghost" data-act="closeModal">বাতিল</button><button class="btn" data-act="preSave">রাখুন</button></div>`);break;
@@ -1370,7 +1406,7 @@ document.addEventListener('click',async ev=>{if(POP&&!ev.target.closest('.pop')&
  case'xcSave':{const u=U(b.dataset.u);const cfg=cfgOf(u);const fx=cfg.export;const ord=$$('#xcList li').map(li=>li.dataset.k);fx.cols=ord.filter(k=>$(`#xcList li[data-k="${k}"] input`).checked);delete fx._order;
   fx.fy.on=$('#xc_fy').checked;fx.fy.start=parseInt(en(val('xc_fys')))||fx.fy.start;fx.fy.n=Math.max(1,Math.min(10,parseInt(en(val('xc_fyn')))||fx.fy.n));fx.gaps=$('#xc_gaps').checked;signRead(fx);
   if(!fx.cols.length)return toast('অন্তত একটা কলাম টিক দিন','bad');b.disabled=true;
-  try{await rpc('union_save',{p_token:SES.token,p:{id:u.id,client_id:u.client_id,name:u.name,upazila:u.upazila,district:u.district,wards:u.wards,config:cfg}});closeModal();toast('কলাম সেভ হয়েছে। এখন ফাইল নামালে এভাবেই আসবে।','good');await sync(true);render()}catch(e){toast(errText(e),'bad');b.disabled=false}break}
+  try{await rpc('union_save',{p_token:SES.token,p:{id:u.id,client_id:u.client_id,name:u.name,upazila:u.upazila,district:u.district,wards:u.wards,config:cfg}});closeModal();toast('কলাম সেভ হয়েছে। এখন ফাইল নামালে এভাবেই আসবে।','good');{const x=U(u.id);if(x)x.config=Object.assign({},x.config,cfg)}render();sync(true)}catch(e){toast(errText(e),'bad');b.disabled=false}break}
  case'about':modal(aboutView());break;
  case'clSec':S.cl=b.dataset.t;S.clq='';render();scrollTo(0,0);break;
  case'clBack':S.cl='';S.clq='';S.cu=null;S.cw=null;render();scrollTo(0,0);break;
@@ -1384,7 +1420,7 @@ document.addEventListener('click',async ev=>{if(POP&&!ev.target.closest('.pop')&
  case'bossSet':await bossSet(b.dataset.id,!!b.dataset.ok);if(isOpen()){if(reqN())setModal(inboxView());else closeModal()}break;
  case'tgtOpen':modal(tgtView(b.dataset.u));break;
  case'tgtSave':{const u=U(b.dataset.u);const cfg=cfgOf(u);cfg.targets={};$$('[data-tg]').forEach(i=>{const n=parseInt(en(i.value));if(n>0)cfg.targets[i.dataset.tg]=n});b.disabled=true;
-  try{await rpc('union_save',{p_token:SES.token,p:{id:u.id,client_id:u.client_id,name:u.name,upazila:u.upazila,district:u.district,wards:u.wards,config:cfg}});closeModal();toast('আনুমানিক খানা সেভ হয়েছে','good');await sync(true);render()}catch(e){toast(errText(e),'bad');b.disabled=false}break}
+  try{await rpc('union_save',{p_token:SES.token,p:{id:u.id,client_id:u.client_id,name:u.name,upazila:u.upazila,district:u.district,wards:u.wards,config:cfg}});closeModal();toast('আনুমানিক খানা সেভ হয়েছে','good');{const x=U(u.id);if(x)x.config=Object.assign({},x.config,cfg)}render();sync(true)}catch(e){toast(errText(e),'bad');b.disabled=false}break}
  case'dupOpen':modal(dupView(b.dataset.u));break;
  case'dashU':S.filter.union=b.dataset.id;render();scrollTo(0,0);break;
  case'dashClr':S.filter.union='';S.filter.client='';render();break;
@@ -1405,7 +1441,7 @@ document.addEventListener('click',async ev=>{if(POP&&!ev.target.closest('.pop')&
  case'afpOpen':modal(afpView(b.dataset.id,b.dataset.u));break;
  case'afpPreset':{const pr=b.dataset.p;const MIN=['guardian','mother','mobile','tax'];$$('[data-afp]').forEach(i=>{if(i.disabled)return;const k=i.dataset.afp;i.checked=pr==='all'?true:pr==='min'?MIN.includes(k):!!(cfgOf(U(b.dataset.u)).fields[k]||{}).on});fpCount();break}
  case'afpSave':{const u=U(b.dataset.u);const cfg=cfgOf(u);cfg.fpick=cfg.fpick||{};const o={_at:Date.now()};$$('[data-afp]').forEach(i=>{if(!i.disabled)o[i.dataset.afp]=i.checked});cfg.fpick[b.dataset.id]=o;b.disabled=true;
-  try{await rpc('union_save',{p_token:SES.token,p:{id:u.id,client_id:u.client_id,name:u.name,upazila:u.upazila,district:u.district,wards:u.wards,config:cfg}});closeModal();toast('সেভ হয়েছে। সংগ্রহকারীর ফোনে নেট এলেই এই ঘরগুলো ফর্মে আসবে।','good');await sync(true);render()}catch(e){toast(errText(e),'bad');b.disabled=false}break}
+  try{await rpc('union_save',{p_token:SES.token,p:{id:u.id,client_id:u.client_id,name:u.name,upazila:u.upazila,district:u.district,wards:u.wards,config:cfg}});closeModal();toast('সেভ হয়েছে। সংগ্রহকারীর ফোনে নেট এলেই এই ঘরগুলো ফর্মে আসবে।','good');{const x=U(u.id);if(x)x.config=Object.assign({},x.config,cfg)}render();sync(true)}catch(e){toast(errText(e),'bad');b.disabled=false}break}
  case'cwTab':S.cwTab=b.dataset.t;S.cwWd=0;render();break;
  case'cwWard':case'cwWardAll':{const x=US(b.dataset.id);const ids=[...new Set([...(x.unions||[]),...(x.union_id?[x.union_id]:[])])];const maxW=Math.max(9,...ids.map(i=>(U(i)||{}).wards||0));const cur=x.wards&&x.wards.length?x.wards.slice():Array.from({length:maxW},(_,i)=>i+1);
   let nw;if(A==='cwWardAll')nw=[];else{const w=+b.dataset.w;nw=cur.includes(w)?cur.filter(y=>y!==w):cur.concat(w).sort((a,b2)=>a-b2);if(!nw.length)return toast('অন্তত একটা ওয়ার্ড খোলা রাখুন','bad');if(nw.length>=maxW)nw=[]}
@@ -1436,6 +1472,7 @@ document.addEventListener('click',async ev=>{if(POP&&!ev.target.closest('.pop')&
  case'bkGet':b.disabled=true;try{const r=await rpc('backup_get',{p_token:SES.token,p_day:b.dataset.d});const n=await bkFile((r.data.entries||[]).map(flat).filter(e=>!e.skip),b.dataset.d);toast(n?bn(n)+'টা খানার ব্যাকআপ নেমেছে':'ওই দিন কোনো খানা ছিল না',n?'good':'bad')}catch(e){toast(errText(e),'bad')}b.disabled=false;break;
  case'bkRes':{const d=b.dataset.d;ask('মুছে যাওয়া খানা ফেরত আনবেন?','হ্যাঁ, ফেরত আনুন',async()=>{try{const r=await rpc('backup_restore',{p_token:SES.token,p_day:d});toast(r.n?bn(r.n)+'টা খানা ফেরত এসেছে':'ফেরত আনার মতো কিছু নেই, সব ঠিক আছে','good');await sync(true);render()}catch(e){toast(errText(e),'bad')}},bn(d.split('-').reverse().join('/'))+' তারিখে ছিল কিন্তু এখন নেই, শুধু সেই খানাগুলো ফিরবে। ইচ্ছা করে মোছা খানাও ফিরে আসবে। এখনকার কোনো খানা বদলাবে না।');break}
  case'pvOpen':pvOpen(b.dataset.id);break;
+ case'pvBack':pvNav();break;case'pvHome':pvNav(1);break;
  case'pvSize':{S.pvs=+b.dataset.i;const f=$('.pvframe'),[w,h]=PVS[S.pvs];f.style.setProperty('--w',w+'px');f.style.setProperty('--h',h+'px');b.parentNode.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));break}
  case'pvPick':modal(pvPickView());break;
  case'updNow':updNow();break;
@@ -1479,7 +1516,9 @@ document.addEventListener('click',async ev=>{if(POP&&!ev.target.closest('.pop')&
   if(x.active)ask(x.name+'-এর অ্যাকাউন্ট বন্ধ করবেন?','বন্ধ করুন',go,'সে আর লগইন বা নতুন এন্ট্রি করতে পারবে না। ফোনে জমা থাকা এন্ট্রি নেট পেলে চলে আসবে।');else go();break}
  case'xlsx':case'docx':{const id=b.dataset.u,w=$$('[data-xw]').filter(i=>i.checked).map(i=>+i.dataset.xw);preCheck([id||S.xu],()=>doExport(A,id),w);break}
  case'signOpen':modal(signView(b.dataset.u));break;
- case'signSave':{const u=U(b.dataset.u),all=$('#sg_all').checked;b.disabled=true;const L=all?BOOT.unions.filter(x=>x.client_id===u.client_id):[u];try{for(const x of L){const cfg=cfgOf(x);signRead(cfg.export);delete cfg.export._order;await saveCfg(x,cfg)}closeModal();toast('স্বাক্ষরের ঘর সেভ হয়েছে'+(L.length>1?' · '+bn(L.length)+'টা ইউনিয়নে':''),'good');await sync(true);render()}catch(e){toast(errText(e),'bad');b.disabled=false}break}
+ case'signSave':{const u=U(b.dataset.u),L=$('#sg_all').checked?BOOT.unions.filter(x=>x.client_id===u.client_id):[u];const J=L.map(x=>{const cfg=cfgOf(x);signRead(cfg.export);delete cfg.export._order;const o=[x.id,x.config,Object.assign({},x.config,cfg)];x.config=o[2];return o});
+  // আগে স্ক্রিনে দেখানো হয়, সার্ভারে সেভ পেছনে চলে; সেভ না হলে আগের মতো ফিরে যায়
+  closeModal();render();try{await Promise.all(J.map(([id,,c])=>saveCfg(U(id),c)));toast('স্বাক্ষরের ঘর সেভ হয়েছে'+(L.length>1?' · '+bn(L.length)+'টা ইউনিয়নে':''),'good')}catch(e){J.forEach(([id,o])=>{const x=U(id);if(x)x.config=o});render();toast(errText(e),'bad')}sync(true);break}
  case'xz':xZoom(b.dataset.z==='fit'?xFit():(S.xz||1)*(b.dataset.z==='in'?1.2:1/1.2));break;
  case'xPick':S.xu=b.dataset.id;S.xt=0;render();break;
  case'xKind':S.xk=b.dataset.k;render();break;
@@ -1506,7 +1545,9 @@ document.addEventListener('submit',async ev=>{ev.preventDefault();const f=ev.tar
   try{let hd=null;if(!p.id&&val('cl_hlogin')){const so=radio('cl_kind')==='solo',sp=Object.fromEntries($$('[data-solo]').map(i=>[i.dataset.solo,i.checked?1:0]));hd={role:so?'worker':'supervisor',name:val('cl_hname')||p.name,login:val('cl_hlogin'),pw:val('cl_hpw'),phone:p.phone,unions:[],perms:so?Object.assign({wardList:1,solo:1},sp):{head:1,view:1,edit:1,delete:1,excel:1,word:1,workers:1,chart:1,settings:1}};if(!/^[a-z0-9._-]{3,}$/i.test(hd.login))return $('#cl_err').textContent='ইউজার আইডি ইংরেজি অক্ষর/সংখ্যায়, অন্তত ৩ অক্ষর';if((hd.pw||'').length<4)return $('#cl_err').textContent='পাসওয়ার্ড অন্তত ৪ অক্ষর'}
   const r=await rpc('client_save',{p_token:SES.token,p});if(hd){hd.client_id=r.id;try{await rpc('user_save',{p_token:SES.token,p:hd})}catch(e2){closeModal();toast('ক্লায়েন্ট সেভ হয়েছে কিন্তু লগইন আইডি বানানো যায়নি: '+errText(e2),'bad');S.client=r.id;await sync(true);render();return}}
   closeModal();toast(hd?'ক্লায়েন্ট ও লগইন আইডি তৈরি হয়েছে · আইডি '+hd.login.toLowerCase()+', পাসওয়ার্ড '+hd.pw:'সেভ হয়েছে','good');S.client=r.id;await sync(true);render();if(hd&&feat('card')){IDC={name:hd.name,login:hd.login.toLowerCase(),phone:hd.phone,pw:hd.pw};modal(idCardView(IDC))}}catch(e){$('#cl_err').textContent=errText(e)}}});
-document.addEventListener('input',ev=>{const t=ev.target;if(t.matches&&t.matches('#entryForm input[inputmode],#entryForm #f_dob')&&/[0-9]/.test(t.value)){const p=t.selectionStart;t.value=bn(t.value);try{t.setSelectionRange(p,p)}catch(e){}}
+document.addEventListener('input',ev=>{const t=ev.target;if(t.classList&&t.classList.contains('nm')){if(/\n/.test(t.value)){const p=ev.inputType==='insertFromPaste';t.value=t.value.replace(/\s*\n\s*/g,' ').replace(/ $/,'');if(!p&&t.closest('#entryForm'))nextFld(t)}fitNm(t)}
+ if(t.closest&&t.closest('#sgBox'))sgLive();
+ if(t.matches&&t.matches('#entryForm input[inputmode],#entryForm #f_dob')&&/[0-9]/.test(t.value)){const p=t.selectionStart;t.value=bn(t.value);try{t.setSelectionRange(p,p)}catch(e){}}
  if(t.id==='delConfirm'){const y=$('#askYesBtn');if(y)y.disabled=t.value.trim()!==t.dataset.need}
  if(t.id==='f_owner'||t.id==='f_guardian'||t.id==='f_mother')suggest(t);
  if(t.id==='f_male'||t.id==='f_female'){$('#f_total').textContent=bn((+num(val('f_male'))||0)+(+num(val('f_female'))||0))}
@@ -1538,7 +1579,7 @@ document.addEventListener('change',async ev=>{const t=ev.target;if(await chg23(t
  if(t.dataset.pg){pageOf();S.xpage[t.dataset.pg]=t.value;ls.set('kh_page',S.xpage);if($('#xpv')){S.xz=0;xPreview()}}
  if(t.dataset.sgu)t.closest('label').parentNode&&t.closest('.sg3>label').classList.toggle('on',t.checked);
  if(t.id==='dvfont')S.dvfont=t.value;
- if(t.id==='bkAuto')ls.set('kh_bkauto',t.checked);
+ if(t.dataset.bkauto!=null){ls.set('kh_bkauto',t.checked);toast(t.checked?'রোজ ব্যাকআপ নামবে':'রোজ ব্যাকআপ আর নামবে না','good')}
  if(t.id==='cwF'){S.cwF=t.value?{id:t.dataset.id,u:t.value}:null;S.cwWd=0;render()}
  if(t.id==='muU'){S.muU=t.value;setModal(myUnionsView())}
  if(t.id==='stU'){S.stU=t.value;setModal(statsView())}
@@ -1576,9 +1617,10 @@ function goBack(){if(POP){closePop();return}if(isOpen()){modalBack();return}
  if(S.client&&me().role==='admin'&&S.tab==='clients'){S.client=null;render();scrollTo(0,0);return}
  if(me()&&me().role!=='worker'&&S.tab!==defTab()){S.tab=defTab();render();scrollTo(0,0);return}}
 addEventListener('popstate',()=>{if(ignorePop>0){ignorePop--;return}navArmed=false;goBack();syncNav()});
-document.addEventListener('keydown',ev=>{const t=ev.target;if((ev.key!=='Enter'&&ev.keyCode!==13)||!t||t.tagName!=='INPUT'||!t.closest('#entryForm'))return;if(['radio','checkbox','file','submit','button'].includes(t.type))return;
- ev.preventDefault();const f=[...document.querySelectorAll('#entryForm input:not([type=hidden]):not([type=file]):not([type=radio]):not([type=checkbox]),#entryForm textarea,#entryForm select')].filter(x=>x.offsetParent);const i=f.indexOf(t);
+document.addEventListener('keydown',ev=>{const t=ev.target;if((ev.key!=='Enter'&&ev.keyCode!==13)||!t||(t.tagName!=='INPUT'&&!(t.classList&&t.classList.contains('nm')))||!t.closest('#entryForm'))return;if(['radio','checkbox','file','submit','button'].includes(t.type))return;
+ ev.preventDefault();nextFld(t)});
+function nextFld(t){const f=[...document.querySelectorAll('#entryForm input:not([type=hidden]):not([type=file]):not([type=radio]):not([type=checkbox]),#entryForm textarea,#entryForm select')].filter(x=>x.offsetParent);const i=f.indexOf(t);
  if(t.closest('#entryForm.stepmode')){const cur=t.closest('.fld');if(f[i+1]&&cur&&cur.contains(f[i+1]))f[i+1].focus();else if($('#entryForm').classList.contains('laststep'))submitEntry();else stepNext();return}
- if(f[i+1])f[i+1].focus();else t.blur()});
+ if(f[i+1])f[i+1].focus();else t.blur()}
 }
 

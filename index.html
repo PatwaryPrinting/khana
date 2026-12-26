@@ -668,6 +668,16 @@ html[data-fs=s] #app,html[data-fs=s] #modal .mbox{zoom:.92}html[data-fs=l] #app,
 html[data-out]{--bg:#fff!important;--card:#fff!important;--card2:#fff!important;--ink:#000!important;--mut:#1a1a1a!important;--line:#000!important;--soft:#e8e8e8!important;--pri:#000!important;--pri-d:#000!important;--pri-ink:#fff!important;--gold:#8a5a00!important;--grn:#00591f!important;--red:#a30000!important;--warnbg:#fff6cc!important;--warn:#000!important;color-scheme:light!important}
 html[data-out] body{font-weight:600}html[data-out] small{font-weight:600}html[data-out] input,html[data-out] textarea,html[data-out] select{border-width:2.5px;font-weight:700}html[data-out] .wgrid button.on{background:#000!important;color:#fff!important;border-color:#000!important}html[data-out] .wgrid button.on *{color:#fff!important}html[data-out] .btn.ghost{color:#000}
 @media(max-width:600px){.ckh .row{width:100%}.ckh .btn{flex:1}.xgo .btn{width:100%}.ftg{grid-template-columns:1fr}.kcards.k3 b{font-size:18px}}
+/* ===== v2.4 ===== */
+textarea.nm{resize:none;overflow:hidden;line-height:1.45;padding-top:10px;padding-bottom:8px;display:block;margin-top:6px;overflow-wrap:anywhere;height:46px}.r-worker textarea.nm{padding-top:13px;padding-bottom:11px;min-height:56px;height:56px}textarea.nm.lg{font-size:15px}.r-worker textarea.nm.lg{font-size:17px}
+.fld .lrow{min-height:40px}.lbt{display:flex;gap:8px;align-items:center;margin-left:auto}.lrow.gt{margin-top:4px}.lrow.gt .chips{margin:0}
+.dit{border:1.5px solid color-mix(in srgb,var(--gold) 60%,var(--line));background:none;color:var(--pri-d);border-radius:999px;padding:6px 13px;min-height:42px;font-size:15px;font-weight:600;cursor:pointer;white-space:nowrap}:root[data-theme=dark] .dit{color:var(--gold)}
+.mic{width:auto;height:42px;border-radius:999px;padding:0 14px 0 10px;display:inline-flex;align-items:center;gap:5px;font-size:15px;font-weight:600;white-space:nowrap}.mic .ic{width:20px;height:20px}.mic .m1,.mic.on .m0{display:none}.mic.on .m1{display:inline}.mic span{pointer-events:none}
+.sug small{align-self:center;color:var(--mut)}
+.mgr{font-size:14px;font-weight:700;color:var(--mut);margin:10px 2px 0}.mhead .mx{flex:none;color:#fff;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.25)}
+.pvnav{display:flex;justify-content:center;gap:10px;margin:0 auto 12px;width:var(--w,393px);max-width:100%}.pvnav button{flex:1;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;min-height:48px;font-size:18px;font-weight:700;cursor:pointer}.pvnav span{font-size:15px}.pvnav button:first-child{background:var(--pri);color:var(--pri-ink);border-color:var(--pri)}
+.xseg{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.sglive{border:1px dashed var(--line);border-radius:12px;background:#fff;color:#000;padding:10px 12px 14px;margin:10px 0}.sglive small{color:#555;display:block;margin-bottom:26px}.sglive .sgs{padding:0;gap:14px}.sglive .sgs span{min-width:0;flex:1}
 </style>
 <script>try{document.documentElement.dataset.theme=JSON.parse(localStorage.getItem("kh_theme"))==="dark"?"dark":"white"}catch(e){document.documentElement.dataset.theme="white"}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -675,5 +685,5 @@ html[data-out] body{font-weight:600}html[data-out] small{font-weight:600}html[da
 <header id="top"><div class="brand"><span class="logo">খ</span><b>খানা তথ্য সংগ্রহ</b></div></header>
 <main id="app"><p class="pad">লোড হচ্ছে…</p></main>
 <div id="credit" class="credit"></div><div id="modal"></div><div id="toast" role="status" aria-live="polite"></div>
-<script src="config.js"></script><script src="jszip.min.js"></script><script src="conv.js?v=2.3"></script><script src="app.js?v=2.3"></script>
+<script src="config.js"></script><script src="jszip.min.js"></script><script src="conv.js?v=2.4"></script><script src="app.js?v=2.4"></script>
 </body></html>
